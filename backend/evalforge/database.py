@@ -37,8 +37,8 @@ def open_database(url: str):
         connection.execute('PRAGMA foreign_keys=ON')
         connection.execute('PRAGMA busy_timeout=15000')
 
-    metadata.create_all(engine)
     with transaction(engine) as connection:
+        metadata.create_all(connection)
         if inspect(connection).has_table('assignments') and not connection.exec_driver_sql(
                 "SELECT id FROM schema_migrations WHERE id='assignments-v2'").first():
             connection.exec_driver_sql('''INSERT INTO review_assignments

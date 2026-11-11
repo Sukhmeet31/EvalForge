@@ -1753,3 +1753,335 @@ td small {
     transition: none !important;
   }
 }
+/* Reproducible experiments */
+nav button.nav-item {
+  border: 0;
+  width: 100%;
+  background: transparent;
+  text-align: left;
+}
+nav button.nav-item.active {
+  background: #ffffff12;
+}
+.run-steps {
+  display: flex;
+  gap: 28px;
+  padding: 0 0 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.run-steps span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.run-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.run-main {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.run-history {
+  padding: 22px 16px;
+  display: grid;
+  gap: 14px;
+}
+.run-history-item {
+  padding: 13px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.run-history-item strong,
+.run-history-item small {
+  display: block;
+}
+.run-history-item small {
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.run-history-item:hover,
+.run-history-item.selected {
+  background: #edf6f2;
+  border-color: #cbe2da;
+}
+.run-create,
+.run-detail {
+  display: grid;
+  gap: 21px;
+  padding: 28px;
+}
+.run-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.run-create label,
+.version-editor label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+.run-create input:not([type="checkbox"]),
+.run-create select,
+.run-create textarea,
+.version-editor select,
+.version-editor textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 11px 12px;
+  background: white;
+  color: var(--navy);
+  font-weight: 400;
+}
+.run-create textarea {
+  resize: vertical;
+}
+.configuration-inputs fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+  padding: 18px;
+  display: grid;
+  gap: 16px;
+}
+.configuration-inputs legend {
+  padding: 0 8px;
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 12px;
+}
+.configuration-inputs .run-form-grid {
+  gap: 10px;
+}
+.run-create .check-label {
+  display: flex;
+  align-items: center;
+}
+.run-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.run-actions .footnote {
+  flex: 1;
+  min-width: 170px;
+}
+.run-counts {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.run-status {
+  display: inline-flex;
+  font-size: 11px;
+  border-radius: 5px;
+  background: #f0f3f2;
+  padding: 6px 9px;
+  text-transform: capitalize;
+  color: #526568;
+  white-space: nowrap;
+}
+.run-status.succeeded {
+  background: #e8f5ee;
+  color: #207452;
+}
+.run-status.running {
+  background: #e5f1f8;
+  color: #296a8d;
+}
+.run-status.model_failed,
+.run-status.infrastructure_error,
+.run-status.interrupted {
+  background: #fbefdf;
+  color: #936c25;
+}
+.worker-guide {
+  display: flex;
+  gap: 12px;
+  background: #f5f7f6;
+  padding: 16px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.worker-guide code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 9px 0;
+  color: var(--teal-dark);
+}
+.worker-guide p {
+  color: var(--muted);
+}
+.attempt-panel {
+  padding: 25px;
+}
+.attempt summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  cursor: pointer;
+}
+.attempt {
+  border-top: 1px solid var(--border);
+}
+.attempt strong {
+  display: block;
+  font-size: 13px;
+}
+.attempt small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.attempt-body {
+  display: grid;
+  gap: 14px;
+  padding: 0 0 20px;
+}
+.response-record,
+.snapshot-panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    12px/1.7 ui-monospace,
+    monospace;
+  background: #f5f7f6;
+  padding: 18px;
+  border-radius: 6px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+.snapshot-panel,
+.version-editor {
+  padding: 23px 26px;
+}
+.snapshot-panel summary,
+.version-editor summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+.version-editor[open] > *,
+.snapshot-panel[open] > * {
+  margin-top: 17px;
+}
+.version-editor textarea {
+  font:
+    11px/1.7 ui-monospace,
+    monospace;
+}
+.import-button {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  font-size: 11px;
+}
+.import-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.runs-page > .error-message {
+  margin-bottom: 22px;
+}
+@media (max-width: 1150px) {
+  .run-layout {
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .configuration-inputs {
+    grid-template-columns: 1fr;
+  }
+  .run-steps {
+    gap: 16px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 850px) {
+  .run-layout {
+    grid-template-columns: 1fr;
+  }
+  .run-history {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .run-history > .section-label,
+  .run-history > .footnote {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 540px) {
+  .run-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .run-create,
+  .run-detail {
+    padding: 20px;
+  }
+  .run-steps {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .run-history {
+    grid-template-columns: 1fr;
+  }
+  .attempt summary {
+    align-items: flex-start;
+  }
+  .run-actions > .button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 760px) {
+  .sidebar {
+    height: auto;
+    min-height: 59px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .sidebar nav {
+    display: flex;
+    width: 100%;
+    margin-top: 0;
+    gap: 8px;
+  }
+  .sidebar nav > div,
+  .sidebar nav button:disabled {
+    display: none;
+  }
+  .sidebar nav .nav-item {
+    flex: 1;
+    width: auto;
+    margin: 0;
+    padding: 9px 12px;
+  }
+  .sidebar nav .nav-item span {
+    display: inline;
+    font-size: 12px;
+  }
+  .sidebar nav .nav-item .nav-dot {
+    display: none;
+  }
+}

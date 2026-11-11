@@ -1,5 +1,7 @@
 import json
 import sqlite3
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 
 import pytest
@@ -8,6 +10,18 @@ from fastapi.testclient import TestClient
 from evalforge.main import create_app
 from test_workflow import OWNER_KEY, login
 from evalforge.seed import RUBRIC
+
+
+def test_simultaneous_first_start_preserves_one_schema_and_one_pilot(tmp_path):
+    barrier = threading.Barrier(4)
+    url = f'sqlite:///{tmp_path / "simultaneous.db"}'
+    def start(_):
+        barrier.wait(timeout=5)
+        with TestClient(create_app(url, OWNER_KEY)) as client:
+            login(client, OWNER_KEY)
+            return client.get('/api/workspace').json()['total']
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert list(pool.map(start, range(4))) == [10, 10, 10, 10]
 
 
 @pytest.fixture

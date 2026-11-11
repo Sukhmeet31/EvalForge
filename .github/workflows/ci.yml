@@ -1,4 +1,4 @@
-name: Verify first working slice
+name: Verify EvalForge
 
 on:
   push:

@@ -22,6 +22,7 @@ import {
 import { api, ApiError, errorMessage, json } from "./api";
 import { Review, type ReviewHandle } from "./Review";
 import { Report } from "./Report";
+import { Runs } from "./Runs";
 import type {
   Assignment,
   QueueItem,
@@ -32,6 +33,8 @@ import type {
 
 export default function App() {
   const [role, setRole] = useState<Role | null>(null);
+  const [ownerView, setOwnerView] = useState<"workspace" | "runs">("workspace");
+  const [activeExperiment, setActiveExperiment] = useState("pilot-01");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [key, setKey] = useState("");
@@ -78,10 +81,16 @@ export default function App() {
   }, []);
 
   async function loadWorkspace() {
-    const data = await api<Workspace>("/workspace");
+    const data = await api<Workspace>(
+      `/workspace?experiment_id=${encodeURIComponent(activeExperiment)}`,
+    );
     setWorkspace(data);
     if (data.status === "finalized")
-      setReport(await api<ReportData>("/report"));
+      setReport(
+        await api<ReportData>(
+          `/report?experiment_id=${encodeURIComponent(activeExperiment)}`,
+        ),
+      );
   }
 
   async function loadQueue() {
@@ -106,7 +115,7 @@ export default function App() {
       void loadWorkspace().catch((err) => setError(errorMessage(err)));
     if (role === "reviewer")
       void loadQueue().catch((err) => setError(errorMessage(err)));
-  }, [role]);
+  }, [role, activeExperiment]);
 
   useEffect(() => {
     if (!selected || role !== "reviewer") return;
@@ -175,7 +184,10 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      await api("/finalize", json("POST", { abandon_pending: abandon }));
+      await api(
+        `/finalize?experiment_id=${encodeURIComponent(activeExperiment)}`,
+        json("POST", { abandon_pending: abandon }),
+      );
       setFinalizing(false);
       await loadWorkspace();
     } catch (err) {
@@ -220,11 +232,32 @@ export default function App() {
         </div>
         <div className="nav-label">EVALUATION</div>
         <nav aria-label="Workspace navigation">
-          <div className={`nav-item ${role !== "reviewer" ? "active" : ""}`}>
+          <button
+            className={`nav-item ${role !== "reviewer" && ownerView === "workspace" ? "active" : ""}`}
+            aria-label="Overview"
+            disabled={role === "reviewer"}
+            onClick={() => {
+              setActiveExperiment("pilot-01");
+              setOwnerView("workspace");
+            }}
+          >
             <LayoutDashboard size={18} />
             <span>Overview</span>
-            {role !== "reviewer" && <span className="nav-dot" />}
-          </div>
+            {role !== "reviewer" && ownerView === "workspace" && (
+              <span className="nav-dot" />
+            )}
+          </button>
+          {role === "owner" && (
+            <button
+              className={`nav-item ${ownerView === "runs" ? "active" : ""}`}
+              aria-label="Model runs"
+              onClick={() => setOwnerView("runs")}
+            >
+              <Beaker size={18} />
+              <span>Model runs</span>
+              {ownerView === "runs" && <span className="nav-dot" />}
+            </button>
+          )}
           <div className={`nav-item ${role === "reviewer" ? "active" : ""}`}>
             <GitCompareArrows size={18} />
             <span>Blind review</span>
@@ -248,7 +281,7 @@ export default function App() {
         <div className="sidebar-bottom">
           <span className="connection-dot" />
           <div>
-            Local workspace<small>Milestone 01 · sample data</small>
+            Local workspace<small>Milestone 02 · reproducible runs</small>
           </div>
         </div>
       </aside>
@@ -259,9 +292,11 @@ export default function App() {
             <span>
               {role === "reviewer"
                 ? "Blind review"
-                : report
-                  ? "Report"
-                  : "Overview"}
+                : ownerView === "runs"
+                  ? "Model runs"
+                  : report
+                    ? "Report"
+                    : "Overview"}
             </span>
           </div>
           <div className="topbar-right">
@@ -312,8 +347,9 @@ export default function App() {
                 <div className="welcome-footnote">
                   <Beaker size={19} />
                   <p>
-                    This first working slice includes ten original cases and
-                    authored sample responses. No model API calls are made.
+                    Start with ten original cases and authored sample responses,
+                    or create a bounded experiment using installed local Ollama
+                    models.
                   </p>
                 </div>
               </div>
@@ -355,7 +391,15 @@ export default function App() {
               </section>
             </div>
           ) : role === "owner" ? (
-            report ? (
+            ownerView === "runs" ? (
+              <Runs
+                onReview={signIn}
+                onWorkspace={(id) => {
+                  setActiveExperiment(id);
+                  setOwnerView("workspace");
+                }}
+              />
+            ) : report ? (
               <Report data={report} />
             ) : workspace ? (
               <>
@@ -368,12 +412,15 @@ export default function App() {
                     </p>
                   </div>
                   <span className="badge outlined">
-                    <Beaker size={14} /> First working slice
+                    <Beaker size={14} />{" "}
+                    {activeExperiment === "pilot-01"
+                      ? "Sample pilot"
+                      : "Experiment review"}
                   </span>
                 </div>
                 <div className="stat-grid">
                   <div className="stat">
-                    <span>Original conversation cases</span>
+                    <span>Assigned comparisons</span>
                     <strong>
                       {workspace.total}
                       <small>cases</small>
@@ -406,7 +453,7 @@ export default function App() {
                   <section className="experiment-card">
                     <div className="experiment-top">
                       <span className="eyebrow">
-                        ACTIVE EXPERIMENT / PILOT 01
+                        ACTIVE EXPERIMENT / BLIND COLLECTION
                       </span>
                       <span className="badge green">
                         <span className="status-dot" /> Open for review
@@ -415,13 +462,13 @@ export default function App() {
                     <h2>Everyday reasoning</h2>
                     <p>
                       Small tasks. Meaningful differences.
-                      <br />A ten-case pilot for testing the complete review
-                      workflow.
+                      <br />
+                      {workspace.total} matched comparisons with a fixed rubric.
                     </p>
                     <div className="experiment-tags">
                       <span>Blind pairwise</span>
-                      <span>2 sample configurations</span>
-                      <span>Rubric v1.0</span>
+                      <span>2 configurations</span>
+                      <span>Rubric v{workspace.rubric_version}</span>
                     </div>
                     <div className="progress-heading">
                       <span>Review progress</span>
@@ -431,12 +478,12 @@ export default function App() {
                     </div>
                     <progress
                       value={workspace.submitted}
-                      max={workspace.total}
+                      max={workspace.total || 1}
                     />
                     <div className="experiment-actions">
                       <button
                         className="button primary"
-                        disabled={busy}
+                        disabled={busy || workspace.total === 0}
                         onClick={() => void signIn(workspace.reviewer_key)}
                       >
                         Start blind review
@@ -453,8 +500,14 @@ export default function App() {
                     <div className="sample-note">
                       <Beaker size={16} />
                       <span>
-                        <strong>Authored sample data.</strong> No live model
-                        measurements.
+                        <strong>
+                          {workspace.provenance === "authored_fixtures"
+                            ? "Authored sample data."
+                            : "Local model responses."}
+                        </strong>{" "}
+                        {workspace.provenance === "authored_fixtures"
+                          ? "No live model measurements."
+                          : "Review the response against the supplied evidence."}
                       </span>
                     </div>
                   </section>
@@ -504,7 +557,7 @@ export default function App() {
                 <div className="two-columns">
                   <section className="panel scope-card">
                     <div className="section-label">
-                      <Database size={16} /> WHAT THIS PILOT COVERS
+                      <Database size={16} /> COMPARISON COVERAGE
                     </div>
                     <h3>Everyday evaluation, deliberately small.</h3>
                     <p>
@@ -513,7 +566,8 @@ export default function App() {
                       handling.
                     </p>
                     <span className="badge neutral">
-                      10 cases · 20 authored responses
+                      {workspace.total} pairs · {workspace.missing_pairs || 0}{" "}
+                      missing pairs
                     </span>
                   </section>
                   <section className="panel close-card">
@@ -546,14 +600,19 @@ export default function App() {
             <>
               <div className="page-heading">
                 <div>
-                  <div className="eyebrow">PILOT 01 / PAIRWISE EVALUATION</div>
+                  <div className="eyebrow">
+                    BLIND COLLECTION / PAIRWISE EVALUATION
+                  </div>
                   <h1>Blind review</h1>
                   <p>
                     Read both responses. Let the evidence guide your judgment.
                   </p>
                 </div>
                 <span className="badge outlined">
-                  <Beaker size={14} /> Authored sample data
+                  <Beaker size={14} />{" "}
+                  {assignment?.provenance === "live_provider"
+                    ? "Model-generated responses"
+                    : "Authored sample data"}
                 </span>
               </div>
               <div className="review-layout">
@@ -604,7 +663,9 @@ export default function App() {
                   />
                 ) : (
                   <div className="loading" role="status">
-                    Loading comparison…
+                    {items.length
+                      ? "Loading comparison…"
+                      : "No matched response pairs are available in this collection."}
                   </div>
                 )}
               </div>
@@ -617,7 +678,7 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>EvalForge · Evidence-backed evaluation</span>
-            <span>Local pilot / v0.1-dev</span>
+            <span>Local workspace / v0.1-dev</span>
           </footer>
         </main>
       </div>
@@ -646,8 +707,8 @@ export default function App() {
               </label>
             )}
             <p className="footnote">
-              You cannot reopen this pilot in milestone 1. Use a new data
-              directory to start a separate experiment.
+              Finalization is irreversible. Create another model experiment for
+              a new blind collection.
             </p>
             <div className="modal-actions">
               <button

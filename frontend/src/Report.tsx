@@ -6,21 +6,34 @@ export function Report({ data }: { data: ReportData }) {
     <>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">PILOT 01 / FINALIZED</div>
+          <div className="eyebrow">EXPERIMENT / FINALIZED</div>
           <h1>Results with context</h1>
           <p>Every judgment has a denominator. Every result has a source.</p>
         </div>
-        <a className="button secondary" href="/api/export" download>
+        <a
+          className="button secondary"
+          href={`/api/export?experiment_id=${encodeURIComponent(data.experiment_id)}`}
+          download
+        >
           <ArrowDownToLine size={17} /> Export evidence
         </a>
       </div>
       <div className="notice">
         <Info size={18} />
         <div>
-          <strong>Demonstration results</strong>
+          <strong>
+            {data.imported
+              ? "Imported evidence archive"
+              : data.provenance === "authored_fixtures"
+                ? "Demonstration results"
+                : "Local model comparison"}
+          </strong>
           <p>
-            These are your judgments of authored sample responses. They do not
-            measure live model performance.
+            {data.provenance === "authored_fixtures"
+              ? "These are judgments of authored sample responses. They do not measure live model performance."
+              : "These judgments apply to the recorded local model outputs, cases, and settings."}{" "}
+            {data.missing_pairs} of {data.scheduled_pairs} scheduled pairs were
+            unavailable and excluded from preference rates.
           </p>
         </div>
       </div>
@@ -113,7 +126,10 @@ export function Report({ data }: { data: ReportData }) {
           <h3>What is not measured yet</h3>
           <ul className="plain-list">
             <li>Reviewer agreement — one declared local reviewer</li>
-            <li>Live model latency and cost — no API calls</li>
+            <li>
+              Attempt latency and token usage are shown in model runs when
+              available; cost remains unknown.
+            </li>
             <li>Agent task success — execution worker planned</li>
             <li>Statistical significance — no inferential claims</li>
           </ul>

@@ -50,6 +50,8 @@ export type Assignment = QueueItem & {
   provenance: string;
 };
 export type Workspace = {
+  missing_pairs: number;
+  imported: boolean;
   id: string;
   title: string;
   status: string;
@@ -65,6 +67,11 @@ export type Workspace = {
   created_at: string;
 };
 export type ReportData = {
+  experiment_id: string;
+  provenance: string;
+  imported: boolean;
+  scheduled_pairs: number;
+  missing_pairs: number;
   title: string;
   submitted: number;
   abandoned: number;

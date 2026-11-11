@@ -2,7 +2,7 @@
 
 A local workbench for blind response comparison and evidence-backed evaluation.
 
-**Milestone 1:** a working FastAPI + React pilot with 10 original conversation cases, two authored sample configurations, five rubric dimensions, persistent drafts/reviews, and an evidence report. This is the first working slice of the approved project, not the complete v0.1 release.
+**Milestone 2:** a FastAPI + React workbench for immutable conversation experiments, bounded local Ollama runs, durable attempts, scoped blind reviews and portable evidence. The original ten-case sample pilot remains available. This is still development toward the complete v0.1 release.
 
 ![EvalForge workbench](docs/images/workbench.jpg)
 
@@ -56,7 +56,7 @@ The default `.data/` directory stores SQLite records and the generated owner key
 
 `EVALFORGE_DATA_DIR` selects a separate directory; use a new empty directory for a new independent pilot without deleting prior work. `EVALFORGE_OWNER_KEY` optionally supplies your own random key of at least 32 characters. Environment variables are read from the process; `.env` files are not loaded automatically.
 
-To back up the pilot, stop the server and copy the complete data directory. Restore that directory and use its owner key. The JSON export contains case snapshots, mappings, ratings and evidence, but portable re-import is a later milestone. Submitted review revisions are also deferred; this slice rejects edits instead of overwriting submitted evidence.
+To back up the pilot, stop the server and copy the complete data directory. Restore that directory and use its owner key. Model-experiment exports support portable re-import as described below. Submitted review revisions remain deferred; this milestone rejects edits instead of overwriting submitted evidence.
 
 ## Verify
 
@@ -67,15 +67,56 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Browser tests start isolated servers on ports 8001 and 5174, with temporary databases and a test-only access key. Keep those ports free. Backend tests cover authorization, identity hiding, stable assignments, invalid/Unicode evidence, restart persistence, idempotency, finalization, and empty-result reporting. Browser tests exercise the complete review and export flow against the actual API.
+Browser tests start isolated servers on ports 8001 and 5174 and a separate fixture-only worker, with temporary databases and a test-only access key. Keep those ports free. Backend tests cover authorization, identity hiding, stable assignments, invalid/Unicode evidence, restart persistence, idempotency, finalization, and empty-result reporting. Browser tests exercise the complete review and export flow against the actual API.
 
 GitHub Actions runs these checks on Linux. Initial local verification is on Windows; CI status is the evidence for Linux execution.
 
+## Reproducible model runs
+
+Choose **Model runs** after signing in as owner. Each experiment freezes a dataset version, rubric version, two configurations, instructions, seed, sampling parameters, repetitions, limits and application/runtime information. Publishing edited dataset/rubric JSON creates a new content-hashed version; existing experiments retain their inputs.
+
+The first live adapter supports **installed local Ollama GGUF models**, as selected by the owner. It connects only to `http://127.0.0.1:11434`, disables proxies/redirects, checks the selected model digest before generation and rejects cloud/remote entries. It does not install Ollama, pull models, or silently fall back to fixtures. Start Ollama and install a local model separately, then refresh the model inventory. Both configurations may use the same model with different instructions or parameters.
+
+Ollama's [generate endpoint](https://docs.ollama.com/api/generate) supplies response text, completion state and optional token/duration measurements; its [model inventory](https://docs.ollama.com/api/tags) supplies digests. This adapter requests non-streaming generation, a 32,768-token context, a bounded `num_predict`, and no thinking output. Reference answers stay in the owner record and never enter generation requests.
+
+Run one worker from a second terminal in the same repository, using the **same `EVALFORGE_DATA_DIR`** as the server:
+
+```powershell
+# Offline authored fixtures only:
+.\.venv\Scripts\python -m evalforge.worker
+
+# Alternatively, allow actual local Ollama generation:
+.\.venv\Scripts\python -m evalforge.worker --allow-live
+```
+
+`--once` processes at most one eligible attempt; `--drain` exits when no eligible work remains. The UI polls saved status every two seconds. An absent worker, unavailable model, changed digest, or missing live opt-in leaves local jobs queued. Fixture execution accepts only unchanged original case prompts/context and labels the outputs as authored.
+
+A completed response is not a correctness grade. Empty, invalid or truncated responses are excluded from reviewable successes. A matched comparison requires successful outputs for the **same case and repetition** from both configurations. After all attempts finish or are cancelled, **Open blind collection** seals execution and creates stable A/B assignments. Missing pairs remain counted; finalization reveals identities in the report.
+
+Reproducibility means preserved inputs, hashes, model digests, runtime and attempt lineage. Stochastic output and runtime-dependent behavior are not guaranteed to repeat byte-for-byte. Optional token counts are recorded as reported by Ollama. Cost is unknown (`null`), not an invented zero or electricity estimate.
+
+### Limits and recovery
+
+- One active attempt per database; 1–50 cases, two configurations, 1–3 repetitions.
+- Maximum 400 attempts including retries; output cap 16–4096 tokens; request deadline 1–60 seconds; experiment elapsed limit 1–3600 seconds from first claim.
+- A live call runs in a child process with a wall-clock timeout. The worker renews its durable lease; expired running leases become **interrupted**. There are no automatic retries.
+- Explicit retry preserves the prior record and consumes remaining budgets. Blind collection seals execution.
+- Cancellation stops queued work. An in-flight call may finish or reach its deadline; retained output is marked cancelled and excluded from comparisons. Closing the connection cannot guarantee immediate termination inside the Ollama daemon.
+- Safe failure categories and possible-generation flags are retained; raw exceptions are not stored in run errors.
+
+No installed local model was available for a real generation smoke test during this milestone. The discovered model was a cloud entry and was excluded. Offline tests verify software behavior, not live model performance.
+
+### Portable records
+
+After execution closes, **Export run record** saves schema `evalforge-conversations-2`: snapshots, attempts, response hashes/text, mappings, drafts and submitted evidence. **Import evidence bundle** validates schemas, hashes, lineage, references and evidence before atomically restoring namespaced records. Identical re-imports are idempotent; conflicting content for the same source ID is rejected.
+
+Imports are inert archives and never queue execution. An imported open collection is closed locally, with pending reviews preserved as abandoned drafts; revealed mappings cannot become blind again. Imported provenance is a source claim, not independently verified local execution. Import is limited to 32 MiB. This format contains no binary artifacts or sandbox image backup. The original pilot keeps its legacy export; only model-experiment exports use this import format.
+
 ## Planned next
 
-The approved v0.1 target remains **50 conversation cases, 10 terminal/browser tasks, and two configurable model variants**. Later milestones add live provider adapters, immutable dataset/rubric management, an isolated task worker, tested Harbor packages, controlled browser tasks, reviewer/grader analysis, portable import, and publication.
+The approved v0.1 target remains **50 conversation cases, 10 terminal/browser tasks, and two configurable model variants**. Later milestones add an isolated agent-task worker, tested Harbor packages, controlled browser tasks, reviewer/grader analysis, review revisions, and publication. Immutable conversation inputs, the local Ollama adapter, and conversation evidence import are implemented.
 
-This milestone has no live model calls, agent executor, PostgreSQL support, hosted accounts, public execution, or deployed website. The owner API is not intended for public-network exposure.
+This milestone can make explicitly enabled local Ollama calls, but none have been performed for a real validation study. It has no agent executor, PostgreSQL support, hosted accounts, public execution, or deployed website. The owner API is not intended for public-network exposure.
 
 - [Approved design and analysis](docs/superpowers/specs/2026-11-11-evalforge-design.md)
 - [Milestone implementation plan](docs/superpowers/plans/2026-11-11-first-working-slice.md)
