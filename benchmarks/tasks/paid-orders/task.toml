@@ -6,7 +6,7 @@ version = "1.0.0"
 timeout_sec = 120
 user = "1000"
 [environment]
-network_mode = "no_network"
+network_mode = "no-network"
 cpus = 1
 memory_mb = 2048
 build_timeout_sec = 180
