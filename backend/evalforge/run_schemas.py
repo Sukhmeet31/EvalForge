@@ -63,16 +63,20 @@ class CatalogCreate(StrictModel):
 class Configuration(StrictModel):
     id: Identifier
     name: Label
-    provider: Literal['fixture', 'openai']
-    model: Identifier
+    provider: Literal['fixture', 'ollama']
+    model: Annotated[str, StringConstraints(pattern=r'^[A-Za-z0-9][A-Za-z0-9._:/-]{0,149}$')]
+    model_digest: Annotated[str, StringConstraints(pattern=r'^[a-f0-9]{64}$')] | None = None
     instructions: Annotated[str, StringConstraints(max_length=4000)] = ''
     temperature: float | None = Field(default=None, ge=0, le=2, allow_inf_nan=False)
-    reasoning_effort: Literal['none', 'minimal', 'low', 'medium', 'high', 'xhigh'] | None = None
+    seed: int = Field(default=42, strict=True, ge=0, le=2147483647)
+    think: bool = False
 
     @model_validator(mode='after')
     def fixture_model(self):
         if self.provider == 'fixture' and self.model not in {'precise', 'flawed'}:
             raise ValueError('Fixture models are precise or flawed.')
+        if self.provider == 'ollama' and (not self.model_digest or ':cloud' in self.model.lower()):
+            raise ValueError('Select an installed local Ollama model and its digest. Cloud models are not supported.')
         return self
 
 
@@ -103,7 +107,7 @@ class ExperimentCreate(StrictModel):
         providers = {c.provider for c in self.configurations}
         if len(providers) != 1:
             raise ValueError('Do not mix fixture and live outputs in one experiment.')
-        if 'openai' in providers and not self.confirm_live:
+        if 'ollama' in providers and not self.confirm_live:
             raise ValueError('Confirm the live run and its limits before creating it.')
         if len(self.case_ids) * 2 * self.repetitions > self.limits.max_attempts:
             raise ValueError('The attempt limit is smaller than the scheduled run.')

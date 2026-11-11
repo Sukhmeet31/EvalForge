@@ -89,7 +89,7 @@ def test_experiment_snapshots_counts_idempotency_and_restart(run_owner):
     lambda b: b.update(case_ids=['missing']),
     lambda b: b.update(repetitions=0),
     lambda b: b['configurations'][0].update(provider='unknown'),
-    lambda b: b['configurations'][0].update(provider='openai', model='user-selected-model'),
+    lambda b: b['configurations'][0].update(provider='ollama', model='user-selected-model'),
 ])
 def test_invalid_experiments_never_queue_work(run_owner, mutation):
     body = creation(run_owner)

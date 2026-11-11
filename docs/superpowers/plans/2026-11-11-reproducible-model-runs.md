@@ -6,7 +6,7 @@
 
 **Architecture:** Extend the local SQLite workspace with immutable dataset/rubric versions, experiment snapshots, durable trial attempts and scoped review sessions. A separate single-concurrency worker claims trials with a renewable lease. The React owner workspace creates experiments and polls their recorded status; completed pairs feed the existing review workflow.
 
-**Tech Stack:** Existing Python/FastAPI/SQLAlchemy and React/TypeScript. Standard-library HTTPS transport for the first provider adapter; pytest and Playwright for offline verification.
+**Tech Stack:** Existing Python/FastAPI/SQLAlchemy and React/TypeScript. Standard-library loopback HTTP transport for the first provider adapter; pytest and Playwright for offline verification.
 
 **Spec:** `docs/superpowers/specs/2026-11-11-evalforge-design.md`, approved 11 November 2026. User explicitly authorized milestone 2 on that date. This plan refines the already approved architecture; no additional design approval is needed for ordinary implementation choices.
 
@@ -15,7 +15,7 @@
 - Preserve existing pilot records and fixed blind mappings through migration.
 - Immutable inputs include cases/references, rubric, two configurations, prompt instructions, adapter version, repetitions, limits, application revision and runtime.
 - Provider failures never become fixtures. Offline fixture execution is explicitly selected and labeled.
-- No paid runs during implementation. Live execution requires environment credentials, explicit live-run confirmation, and a worker launched with live access enabled.
+- No paid runs during implementation. Live execution requires an installed local model, explicit live-run confirmation, and a worker launched with live access enabled.
 - Limits: 1–50 cases, 1–3 repetitions, two configurations, 1–400 total attempts including retries, 16–4096 output tokens per attempt, 1–60 seconds per request, 1–3600 seconds per experiment, concurrency one. Input text is bounded. Unknown usage/cost stays null.
 - Trial states: queued, running, succeeded, model_failed, infrastructure_error, cancelled, interrupted. Explicit retry creates a linked record; no automatic retry.
 - Reviewer credentials are scoped to one experiment. Owner records, model identifiers, configuration IDs and usage are excluded from blind payloads.
@@ -48,9 +48,9 @@
 
 **Interfaces:** `ProviderResult` contains text, status, reported model, response ID, usage and safe failure category. `execute(config, case, timeout_seconds) -> ProviderResult`. `work_once(engine, allow_live=False) -> bool` atomically claims one job, renews its lease, persists a result and never retries. CLI `python -m evalforge.worker [--once|--drain] [--allow-live]` uses `EVALFORGE_DATA_DIR`. Owner cancel and explicit retry endpoints.
 
-- [ ] Write failing tests for offline labeled execution, missing-key preflight, exact request projection (no reference answers), successful Responses parsing, incomplete/refused/malformed output, sanitized timeout/errors, one claim across workers, expired lease interruption, cancellation, linked retry, max attempts and experiment deadline.
+- [ ] Write failing tests for offline labeled execution, missing-model preflight, exact request projection (no reference answers), successful Ollama response parsing, incomplete/refused/malformed output, sanitized timeout/errors, one claim across workers, expired lease interruption, cancellation, linked retry, max attempts and experiment deadline.
 - [ ] Run the focused tests and confirm missing behavior fails.
-- [ ] Implement fixed-host OpenAI Responses HTTP adapter (`store=false`, bounded output, no tools or automatic retries), plus explicit deterministic fixture adapter. Persist call timestamps, elapsed milliseconds, actual usage when available, null cost without pricing, possibly-incurred-usage flags. Live preflight occurs before claiming jobs. Cancellation stops future calls and marks in-flight results ineligible; a transmitted remote request cannot be recalled.
+- [ ] Implement fixed-host loopback-only Ollama HTTP adapter (bounded output, no tools or automatic retries; cloud models rejected), plus explicit deterministic fixture adapter. Persist call timestamps, elapsed milliseconds, actual usage when available, null cost without pricing, possibly-incurred-usage flags. Live preflight occurs before claiming jobs. Cancellation stops future calls and marks in-flight results ineligible; a transmitted remote request cannot be recalled.
 - [ ] Run the complete backend suite; expect all passing. Commit `feat: execute bounded model attempts with recovery`.
 
 ### Task 3: Review isolation and portable evidence
@@ -73,10 +73,10 @@
 - [ ] Write browser tests that create an offline experiment, run a separate worker, see four successful attempts, open blind review, submit evidence, finalize, export and restore. Test validation errors preserving creation input and reviewer isolation. Expect missing UI to fail.
 - [ ] Implement accessible responsive workbench, exact provenance labels, missing usage/cost display, worker startup guidance and safe text rendering. Maintain the existing pilot workflow.
 - [ ] Run backend tests, typecheck/build and browser tests; inspect desktop and narrow layouts, migration and restart behavior.
-- [ ] Document run setup, credential environment variables, explicit live opt-in, budgets, replay limitations, interruption/cancellation semantics, import limits, and no live validation performed. Update progress and checkboxes; commit and request one independent whole-branch review. Fix material findings with regression tests, push and verify CI.
+- [ ] Document run setup, local Ollama setup, explicit live opt-in, budgets, replay limitations, interruption/cancellation semantics, import limits, and no live validation performed. Update progress and checkboxes; commit and request one independent whole-branch review. Fix material findings with regression tests, push and verify CI.
 
 ## Builder decisions and handoff
 
-Proceed directly in the existing isolated worktree, on `codex/reproducible-model-runs`, with one fresh final reviewer. The user asked to continue building under the approved design. OpenAI is the proposed first provider; model identifiers remain user supplied. The offline adapter enables full verification without credentials. Reproducible means preserved inputs and lineage, not guaranteed identical stochastic output. SQLite migration is additive and tested; PostgreSQL/Alembic deployment work remains outside this local milestone.
+Proceed directly in the existing isolated worktree, on `codex/reproducible-model-runs`, with one fresh final reviewer. The user asked to continue building under the approved design. Ollama is the owner-selected first provider; model identifiers remain user supplied. The offline adapter enables full verification without credentials. Reproducible means preserved inputs and lineage, not guaranteed identical stochastic output. SQLite migration is additive and tested; PostgreSQL/Alembic deployment work remains outside this local milestone.
 
-Official API source checked 11 November 2026: [Responses create](https://developers.openai.com/api/reference/resources/responses/methods/create).
+Official API sources checked 11 November 2026: [Ollama generate](https://docs.ollama.com/api/generate), [model inventory](https://docs.ollama.com/api/tags).

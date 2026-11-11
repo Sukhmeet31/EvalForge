@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import catalog, runs, service
+from . import catalog, providers, runs, service
 from .database import open_database
 from .schemas import Draft, Finalize, Login, Submission
 from .security import Sessions
@@ -68,6 +68,18 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
     @app.get('/api/experiments/{experiment_id}', dependencies=[owner])
     def experiment_detail(experiment_id: str):
         return runs.get_experiment(engine, experiment_id)
+
+    @app.get('/api/providers/ollama', dependencies=[owner])
+    def ollama_inventory():
+        return providers.local_inventory()
+
+    @app.post('/api/experiments/{experiment_id}/cancel', dependencies=[owner])
+    def experiment_cancel(experiment_id: str):
+        return runs.cancel(engine, experiment_id)
+
+    @app.post('/api/experiments/{experiment_id}/retry/{trial_id}', dependencies=[owner])
+    def experiment_retry(experiment_id: str, trial_id: str):
+        return runs.retry(engine, experiment_id, trial_id)
 
     @app.post('/api/session')
     def login(body: Login, response: Response, request: Request):

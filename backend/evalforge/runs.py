@@ -1,12 +1,13 @@
 import platform
 import secrets
 import subprocess
+import time
 from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from .catalog import get_version
 from .database import experiments, transaction, trials
@@ -75,7 +76,7 @@ def create_experiment(engine, body: ExperimentCreate):
             configs = []
             for config in body.configurations:
                 value = {**config.model_dump(), 'adapter_version': ADAPTER_VERSION, 'prompt_hash': digest(config.instructions)}
-                configs.append({**value, 'hash': digest(value), 'source': 'Authored fixture execution' if config.provider == 'fixture' else 'OpenAI Responses API'})
+                configs.append({**value, 'hash': digest(value), 'source': 'Authored fixture execution' if config.provider == 'fixture' else 'Local Ollama API'})
             snapshot = {'dataset': dataset, 'rubric': rubric, 'cases': cases, 'configurations': configs,
                         'repetitions': body.repetitions, 'limits': body.limits.model_dump(), 'environment': runtime}
             data = {'title': body.title, 'status': 'preparing', 'created_at': now(), 'snapshot': snapshot,
@@ -93,4 +94,48 @@ def create_experiment(engine, body: ExperimentCreate):
                             config_id=config['id'], repetition=repetition, attempt=1, status='queued',
                             data={'created_at': now(), 'previous_attempt_id': None, 'output': None, 'usage': None,
                                   'cost_usd': None, 'possibly_incurred_usage': False}))
+    return get_experiment(engine, identifier)
+
+
+def require_preparing(data):
+    if data['status'] != 'preparing' or data.get('imported'):
+        raise HTTPException(409, 'Execution is sealed for this experiment.')
+
+
+def cancel(engine, identifier):
+    with transaction(engine) as connection:
+        data = get_data(connection, identifier)
+        require_preparing(data)
+        connection.execute(update(experiments).where(experiments.c.id == identifier).values(data={**data, 'cancel_requested': True}))
+        for item in trial_rows(connection, identifier):
+            if item['status'] == 'queued':
+                connection.execute(update(trials).where(trials.c.id == item['id']).values(status='cancelled',
+                    data={**item['data'], 'finished_at': now(), 'error_category': 'cancelled'}))
+    return get_experiment(engine, identifier)
+
+
+def retry(engine, identifier, trial_id):
+    with transaction(engine) as connection:
+        data = get_data(connection, identifier)
+        require_preparing(data)
+        items = trial_rows(connection, identifier)
+        item = next((i for i in items if i['id'] == trial_id), None)
+        if item is None:
+            raise HTTPException(404, 'Attempt not found in this experiment.')
+        if item['status'] not in {'interrupted', 'infrastructure_error', 'model_failed', 'cancelled'}:
+            raise HTTPException(409, 'Only an unsuccessful closed attempt can be retried.')
+        if any(t['case_id'] == item['case_id'] and t['config_id'] == item['config_id'] and t['repetition'] == item['repetition']
+               and t['attempt'] > item['attempt'] for t in items):
+            raise HTTPException(409, 'This attempt already has a retry.')
+        limits = data['snapshot']['limits']
+        if len(items) >= limits['max_attempts']:
+            raise HTTPException(409, 'The experiment attempt budget is exhausted. Create a new experiment with new limits.')
+        started = data.get('execution_started_at')
+        if started is not None and time.time() - started >= limits['max_elapsed_seconds']:
+            raise HTTPException(409, 'The elapsed-time budget is exhausted. Create a new experiment.')
+        connection.execute(trials.insert().values(id=str(uuid4()), experiment_id=identifier, case_id=item['case_id'],
+            config_id=item['config_id'], repetition=item['repetition'], attempt=item['attempt'] + 1, status='queued',
+            data={'created_at': now(), 'previous_attempt_id': item['id'], 'output': None, 'usage': None,
+                  'cost_usd': None, 'possibly_incurred_usage': False}))
+        connection.execute(update(experiments).where(experiments.c.id == identifier).values(data={**data, 'cancel_requested': False}))
     return get_experiment(engine, identifier)
