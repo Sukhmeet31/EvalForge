@@ -1,4 +1,5 @@
 import time
+import hashlib
 from collections import Counter
 from pathlib import Path
 from uuid import uuid4
@@ -128,6 +129,26 @@ def artifact_directory(engine, trial_id):
         raise HTTPException(404, 'Artifact is unavailable.')
     root = Path(engine.url.database).resolve().parent / 'agent-artifacts'
     path = root / trial_id
-    if path.is_symlink() or path.resolve().parent != root.resolve():
+    if root.is_symlink() or path.is_symlink() or path.resolve().parent != root.resolve():
         raise HTTPException(404, 'Artifact is unavailable.')
     return path
+
+
+def artifact(engine, identifier, trial_id, name):
+    from .agent_runner import ARTIFACTS
+    run = get_run(engine, identifier)
+    trial = next((t for t in run['trials'] if t['id'] == trial_id), None)
+    metadata = next((a for a in trial['data']['artifacts'] if a['name'] == name), None) if trial else None
+    if name not in ARTIFACTS or not metadata or not metadata['available'] or run.get('imported'):
+        raise HTTPException(404, 'Artifact is unavailable.')
+    path = artifact_directory(engine, trial_id) / name
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError()
+        with path.open('rb') as stream:
+            content = stream.read(ARTIFACTS[name] + 1)
+        if len(content) != metadata['size'] or len(content) > ARTIFACTS[name] or hashlib.sha256(content).hexdigest() != metadata['sha256']:
+            raise ValueError()
+    except (OSError, ValueError):
+        raise HTTPException(409, 'The evidence file is missing or changed; its recorded hash is retained.')
+    return content, metadata['media_type']

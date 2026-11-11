@@ -87,6 +87,11 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
     def agent_run_import(body: dict):
         return agent_portable.import_bundle(engine, body)
 
+    @app.get('/api/agent-runs/{run_id}/artifacts/{trial_id}/{name}', dependencies=[owner])
+    def agent_artifact(run_id: str, trial_id: str, name: str):
+        content, media = agent_runs.artifact(engine, run_id, trial_id, name)
+        return Response(content=content, media_type=media, headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
     @app.get('/api/catalog', dependencies=[owner])
     def catalog_list():
         return catalog.listing(engine)

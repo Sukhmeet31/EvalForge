@@ -14,15 +14,15 @@ from .seed import now
 
 
 def recover_expired(engine):
-    expired = []
     with transaction(engine) as connection:
         for item in connection.execute(select(agent_trials).where(agent_trials.c.status == 'running', agent_trials.c.lease_until < time.time())).mappings():
-            expired.append(item['id'])
+            # Keep the database claim occupied until the old child/container is stopped.
+            agent_runner.terminate_child(agent_runs.artifact_directory(engine, item['id']))
+            agent_runner.cleanup(item['id'])
+            data = agent_runs.get_data(connection, item['run_id'])
             connection.execute(update(agent_trials).where(agent_trials.c.id == item['id']).values(status='interrupted', lease_until=None,
                 data={**item['data'], 'finished_at': now(), 'verification': None, 'error_category': 'worker_interrupted',
-                      'error_message': 'The worker lease expired. Retry explicitly after inspecting retained evidence.', 'possibly_incurred_usage': True}))
-    for identifier in expired:
-        agent_runner.cleanup(identifier)
+                      'error_message': 'The worker lease expired. Retry explicitly after inspecting retained evidence.', 'possibly_incurred_usage': data['provenance'] == 'local_ollama'}))
 
 
 def claim_next(engine, allow_live=False):

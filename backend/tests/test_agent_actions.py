@@ -83,3 +83,12 @@ def test_container_policy_rejects_host_mounts_network_and_missing_limits():
     good['Mounts'] = [{'Type': 'bind', 'Source': '/home/me', 'Destination': '/data'}]
     with pytest.raises(ValueError):
         agent_runner.validate_isolation(good)
+
+
+def test_child_identity_never_matches_an_unrelated_or_reused_process(tmp_path):
+    record = {'pid': 234, 'started': '12345'}
+    command = ['/usr/bin/python', '-m', 'evalforge.harbor_trial', str(tmp_path.resolve())]
+    assert agent_runner.matches_child(record, command, '12345', tmp_path)
+    assert not agent_runner.matches_child(record, ['/usr/bin/python', '-m', 'other.task', str(tmp_path)], '12345', tmp_path)
+    assert not agent_runner.matches_child(record, command, '99999', tmp_path)
+    assert not agent_runner.matches_child(record, command, '12345', tmp_path / 'different-attempt')

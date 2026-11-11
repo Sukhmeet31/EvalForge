@@ -28,13 +28,15 @@ class OutcomeVerifier(BaseVerifier):
                     (self.output_dir / 'final.png').write_bytes(content)
         # The trusted root process ends background agent/browser processes before reading final state.
         stop = "import os,signal; from pathlib import Path; keep=min(int(x) for x in Path('/proc/1/task/1/children').read_text().split()); " + "\nfor p in Path('/proc').iterdir():\n try:\n  if p.name.isdigit() and p.stat().st_uid==1000 and int(p.name) not in (1,keep): os.kill(int(p.name),signal.SIGKILL)\n except (ProcessLookupError,FileNotFoundError): pass"
-        await self.environment.exec('python -I -c ' + shlex.quote(stop), user='root', timeout_sec=5)
+        stopped = await self.environment.exec('python -I -c ' + shlex.quote(stop), user='root', timeout_sec=5)
+        if stopped.return_code != 0:
+            raise RuntimeError(f'Trusted process cleanup failed: {stopped.return_code}: {stopped.stderr[:2000]}')
         collector = (tasks.task_path(self.task_id) / 'tests' / 'collect.py').read_text(encoding='utf-8')
         encoded = base64.b64encode(collector.encode()).decode()
         command = 'python -I -c ' + shlex.quote("import base64; exec(compile(base64.b64decode(" + repr(encoded) + "),'<trusted-collector>','exec'))")
         result = await self.environment.exec(command, user='root', timeout_sec=15)
         if result.return_code != 0 or len(result.stdout.encode()) > 65536:
-            raise RuntimeError('Outcome collection failed or exceeded its bound.')
+            raise RuntimeError(f'Outcome collection failed: {result.return_code}, bytes={len(result.stdout.encode())}, stderr={result.stderr[:2000]}')
         evidence = json.loads(result.stdout)
         verification = tasks.verify(self.task_id, evidence)
         path = self.output_dir / 'outcome.json'

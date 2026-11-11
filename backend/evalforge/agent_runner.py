@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -69,6 +70,34 @@ def read_artifact(directory, name, maximum):
             'media_type': 'image/png' if name.endswith('.png') else 'application/json'}
 
 
+def matches_child(record, command, started, directory):
+    return (type(record.get('pid')) is int and record['pid'] > 1 and record.get('started') == started
+            and len(command) == 4 and command[1:] == ['-m', 'evalforge.harbor_trial', str(Path(directory).resolve())])
+
+
+def process_start(pid):
+    return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[19]
+
+
+def terminate_child(directory):
+    if platform.system() != 'Linux':
+        return
+    root = Path(directory).resolve()
+    marker = root / 'process.json'
+    try:
+        if marker.is_symlink() or marker.stat().st_size > 4096:
+            return
+        record = json.loads(marker.read_text())
+        pid = record['pid']
+        if type(pid) is not int or pid <= 1:
+            return
+        command = Path(f'/proc/{pid}/cmdline').read_bytes().decode().rstrip('\0').split('\0')
+        if matches_child(record, command, process_start(pid), root) and os.getpgid(pid) == pid:
+            os.killpg(pid, signal.SIGKILL)
+    except (OSError, ValueError, KeyError, IndexError):
+        return
+
+
 def cleanup(attempt_id):
     if not re.fullmatch(r'[0-9a-f-]{36}', attempt_id) or platform.system() != 'Linux':
         return
@@ -97,13 +126,19 @@ def execute_attempt(claim, directory, cancelled):
         return failure(ready['code'])
     if not re.fullmatch(r'[0-9a-f-]{36}', claim['id']):
         return failure('invalid_attempt_identity')
+    if cancelled():
+        return failure('cancelled', 'cancelled')
     (root / 'claim.json').write_text(json.dumps(claim), encoding='utf-8')
     child_env = {k: v for k, v in os.environ.items() if k in {'PATH', 'HOME', 'TMPDIR', 'LANG', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'VIRTUAL_ENV'}}
     child_env.update({'PYTHONPATH': str(Path(__file__).resolve().parents[1]), 'HARBOR_DISABLE_TELEMETRY': '1'})
     began = time.monotonic()
     forced = None
     with (root / 'runner.log').open('wb') as log:
-        process = subprocess.Popen([sys.executable, '-m', 'evalforge.harbor_trial', str(root)], stdout=log, stderr=log, env=child_env)
+        process = subprocess.Popen([sys.executable, '-m', 'evalforge.harbor_trial', str(root)], stdout=log, stderr=log, env=child_env, start_new_session=True)
+        try:
+            (root / 'process.json').write_text(json.dumps({'pid': process.pid, 'started': process_start(process.pid)}))
+        except OSError:
+            pass
         try:
             while process.poll() is None:
                 if cancelled():
@@ -118,6 +153,7 @@ def execute_attempt(claim, directory, cancelled):
                 time.sleep(0.2)
         finally:
             if process.poll() is None:
+                terminate_child(root)
                 process.kill()
             process.wait(timeout=10)
             cleanup(claim['id'])

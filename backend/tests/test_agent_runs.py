@@ -83,3 +83,26 @@ def test_agent_cancel_and_retry_preserve_prior_attempts_and_budget(run_owner):
     assert added['data']['previous_attempt_id'] == first['id']
     assert next(t for t in latest['trials'] if t['id'] == first['id'])['status'] == 'cancelled'
     assert run_owner.post(root + '/retry/' + first['id']).status_code == 409
+
+
+def test_artifact_delivery_checks_membership_hash_and_fixed_names(run_owner):
+    from sqlalchemy import update
+    from evalforge import agent_runner, agent_runs
+    from evalforge.database import open_database, transaction, agent_trials
+    run = create_run(run_owner)
+    trial = run['trials'][0]
+    engine = open_database(run_owner.database_url)
+    directory = agent_runs.artifact_directory(engine, trial['id'])
+    directory.mkdir(parents=True)
+    (directory / 'outcome.json').write_text('{"saved":true}', encoding='utf-8')
+    artifact = agent_runner.read_artifact(directory, 'outcome.json', 65536)
+    with transaction(engine) as connection:
+        connection.execute(update(agent_trials).where(agent_trials.c.id == trial['id']).values(data={**trial['data'], 'artifacts': [artifact]}))
+    url = '/api/agent-runs/' + run['id'] + '/artifacts/' + trial['id'] + '/outcome.json'
+    response = run_owner.get(url)
+    assert response.status_code == 200 and response.json() == {'saved': True}
+    assert 'attachment' in response.headers['content-disposition']
+    assert run_owner.get(url.replace(run['id'], 'unknown')).status_code == 404
+    assert run_owner.get(url.replace('outcome.json', 'claim.json')).status_code == 404
+    (directory / 'outcome.json').write_text('{"saved":false}', encoding='utf-8')
+    assert run_owner.get(url).status_code in {404, 409}
