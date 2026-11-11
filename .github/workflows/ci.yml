@@ -66,3 +66,19 @@ jobs:
           find .data/sandbox-validation -name trial.log -exec tail -70 {} \;
           find .data/sandbox-validation -name collector-debug.json -exec cat {} \;
           docker ps -a --filter label=evalforge.managed=true
+      - name: Retain task validation evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sandbox-validation
+          include-hidden-files: true
+          retention-days: 14
+          path: |
+            .data/sandbox-validation/**/result.json
+            .data/sandbox-validation/**/claim.json
+            .data/sandbox-validation/**/isolation.json
+            .data/sandbox-validation/**/verification.json
+            .data/sandbox-validation/**/outcome.json
+            .data/sandbox-validation/**/final.png
+            .data/sandbox-validation/**/trace.json
+            .data/sandbox-validation/**/portable-evidence.json

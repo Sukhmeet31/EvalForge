@@ -37,7 +37,7 @@ class OutcomeVerifier(BaseVerifier):
         command = 'python -I -c ' + shlex.quote("import base64; exec(compile(base64.b64decode(" + repr(encoded) + "),'<trusted-collector>','exec'))")
         result = await self.environment.exec(command, user='root', timeout_sec=15)
         (self.output_dir / 'collector-debug.json').write_text(json.dumps({'cleanup': stopped.model_dump(), 'collector': result.model_dump()}))
-        if result.return_code != 0 or len(result.stdout.encode()) > 65536:
+        if result.return_code != 0 or len((result.stdout or '').encode()) > 65536:
             raise RuntimeError(f'Outcome collection failed: {result.return_code}: {(result.stderr or result.stdout or "")[:2000]}')
         evidence = json.loads(result.stdout)
         verification = tasks.verify(self.task_id, evidence)

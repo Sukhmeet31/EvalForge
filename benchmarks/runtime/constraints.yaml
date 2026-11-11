@@ -1,5 +1,7 @@
 services:
   main:
+    # A direct child of init survives trusted cleanup; Harbor's shell wrapper does not.
+    command: [sleep, infinity]
     user: "1000"
     network_mode: none
     read_only: true
