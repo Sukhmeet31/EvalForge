@@ -49,14 +49,16 @@ jobs:
       - name: Install pinned Harbor worker
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install -r requirements-dev.lock -r requirements-agent.in
+          .venv/bin/python -m pip install -r requirements-agent.lock
           .venv/bin/python -m pip install --no-deps -e .
       - name: Prepare isolated runtime images
         run: .venv/bin/python -m evalforge.agent_runner --prepare
       - name: Validate real terminal and browser trials
         env:
           EVALFORGE_SANDBOX_TESTS: '1'
-        run: .venv/bin/python -m pytest tests/sandbox -q --tb=short --basetemp=.data/sandbox-validation
+        run: |
+          mkdir -p .data
+          .venv/bin/python -m pytest tests/sandbox -q --tb=short --basetemp=.data/sandbox-validation
       - name: Report sandbox diagnostics
         if: failure()
         run: |
