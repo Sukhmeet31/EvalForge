@@ -1,5 +1,6 @@
 """Real container gate; these tests never substitute a fake environment."""
 import os
+import json
 from uuid import uuid4
 
 import pytest
@@ -19,7 +20,8 @@ def claim(task_id, profile):
 @pytest.mark.parametrize('profile,passed', [('reference', True), ('alternative', True), ('incorrect', False)])
 def test_real_harbor_trials_verify_outcomes(tmp_path, task_id, profile, passed):
     result = agent_runner.execute_attempt(claim(task_id, profile), tmp_path, lambda: False)
-    assert result['status'] == 'succeeded', result
+    errors = [json.loads(path.read_text()).get('exception_info') for path in tmp_path.glob('harbor/*/result*.json')]
+    assert result['status'] == 'succeeded', {'result': result, 'harbor_errors': errors}
     assert result['verification']['passed'] is passed
     assert result['trace'] and result['artifacts']
     assert result['runtime']['isolation']['network'] == 'none'

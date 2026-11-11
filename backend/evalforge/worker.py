@@ -12,7 +12,7 @@ from uuid import uuid4
 from sqlalchemy import select, update
 
 from . import providers
-from .database import experiments, open_database, transaction, trials
+from .database import agent_trials, experiments, open_database, transaction, trials
 from .runs import get_data
 from .seed import digest, now
 
@@ -29,7 +29,7 @@ def claim_next(engine, allow_live=False):
     recover_expired(engine)
     inventory = providers.local_inventory() if allow_live else None
     with transaction(engine) as connection:
-        if connection.execute(select(trials.c.id).where(trials.c.status == 'running')).first():
+        if connection.execute(select(trials.c.id).where(trials.c.status == 'running')).first() or connection.execute(select(agent_trials.c.id).where(agent_trials.c.status == 'running')).first():
             return None
         for item in connection.execute(select(trials).where(trials.c.status == 'queued')).mappings():
             data = get_data(connection, item['experiment_id'])

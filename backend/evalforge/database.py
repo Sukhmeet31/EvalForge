@@ -25,6 +25,15 @@ trials = Table('trials', metadata,
     Column('data', JSON, nullable=False),
     UniqueConstraint('experiment_id', 'case_id', 'config_id', 'repetition', 'attempt'))
 migrations = Table('schema_migrations', metadata, Column('id', String, primary_key=True))
+agent_runs = Table('agent_runs', metadata,
+    Column('id', String, primary_key=True), Column('data', JSON, nullable=False))
+agent_trials = Table('agent_trials', metadata,
+    Column('id', String, primary_key=True), Column('run_id', String, nullable=False, index=True),
+    Column('task_id', String, nullable=False), Column('config_id', String, nullable=False),
+    Column('repetition', Integer, nullable=False), Column('attempt', Integer, nullable=False),
+    Column('status', String, nullable=False), Column('lease_until', Float), Column('worker_id', String),
+    Column('data', JSON, nullable=False),
+    UniqueConstraint('run_id', 'task_id', 'config_id', 'repetition', 'attempt'))
 
 
 def open_database(url: str):

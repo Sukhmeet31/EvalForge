@@ -6,7 +6,8 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import catalog, portable, providers, runs, service
+from . import agent_portable, agent_runner, agent_runs, catalog, portable, providers, runs, service, tasks
+from .agent_schemas import AgentRunCreate
 from .database import open_database
 from .schemas import Draft, Finalize, Login, Submission
 from .security import Sessions
@@ -35,7 +36,7 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
             origin = request.headers.get('origin')
             if origin and origin != f'{request.url.scheme}://{request.url.netloc}':
                 return JSONResponse({'detail': 'Request origin is not allowed.'}, status_code=403)
-            limit = 32 * 1024 * 1024 if request.url.path == '/api/import' else 1024 * 1024 if request.url.path == '/api/catalog' else 65536
+            limit = 32 * 1024 * 1024 if request.url.path in {'/api/import', '/api/agent-import'} else 1024 * 1024 if request.url.path == '/api/catalog' else 65536
             if len(await request.body()) > limit:
                 return JSONResponse({'detail': 'Request body is too large.'}, status_code=413)
         response = await call_next(request)
@@ -48,7 +49,43 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
 
     @app.get('/api/health')
     def health():
-        return {'status': 'ok', 'milestone': 2}
+        return {'status': 'ok', 'milestone': 3}
+
+    @app.get('/api/tasks', dependencies=[owner])
+    def task_catalog():
+        return {'items': tasks.list_tasks()}
+
+    @app.get('/api/agent-capabilities', dependencies=[owner])
+    def agent_capabilities():
+        return agent_runner.capabilities()
+
+    @app.get('/api/agent-runs', dependencies=[owner])
+    def agent_run_list():
+        return agent_runs.listing(engine)
+
+    @app.post('/api/agent-runs', dependencies=[owner])
+    def agent_run_create(body: AgentRunCreate):
+        return agent_runs.create_run(engine, body)
+
+    @app.get('/api/agent-runs/{run_id}', dependencies=[owner])
+    def agent_run_detail(run_id: str):
+        return agent_runs.get_run(engine, run_id)
+
+    @app.post('/api/agent-runs/{run_id}/cancel', dependencies=[owner])
+    def agent_run_cancel(run_id: str):
+        return agent_runs.cancel(engine, run_id)
+
+    @app.post('/api/agent-runs/{run_id}/retry/{trial_id}', dependencies=[owner])
+    def agent_run_retry(run_id: str, trial_id: str):
+        return agent_runs.retry(engine, run_id, trial_id)
+
+    @app.get('/api/agent-runs/{run_id}/export', dependencies=[owner])
+    def agent_run_export(run_id: str):
+        return JSONResponse(agent_portable.export_bundle(engine, run_id), headers={'Content-Disposition': 'attachment; filename="evalforge-agent-evidence.json"'})
+
+    @app.post('/api/agent-import', dependencies=[owner])
+    def agent_run_import(body: dict):
+        return agent_portable.import_bundle(engine, body)
 
     @app.get('/api/catalog', dependencies=[owner])
     def catalog_list():

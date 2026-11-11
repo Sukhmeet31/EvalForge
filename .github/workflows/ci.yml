@@ -63,4 +63,5 @@ jobs:
         if: failure()
         run: |
           find .data/sandbox-validation -name runner.log -exec tail -70 {} \;
+          find .data/sandbox-validation -name trial.log -exec tail -70 {} \;
           docker ps -a --filter label=evalforge.managed=true
