@@ -1,0 +1,104 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import service
+from .database import open_database
+from .schemas import Draft, Finalize, Login, Submission
+from .security import Sessions
+from .seed import seed_database
+
+
+def create_app(database_url: str, owner_key: str) -> FastAPI:
+    engine = open_database(database_url)
+    seed_database(engine)
+    sessions = Sessions(owner_key, service.workspace(engine)['reviewer_key'])
+
+    @asynccontextmanager
+    async def lifespan(app):
+        yield
+        engine.dispose()
+
+    app = FastAPI(title='EvalForge', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', '127.0.0.1', 'testserver'])
+    owner, reviewer = Depends(sessions.require('owner')), Depends(sessions.require('reviewer'))
+
+    @app.middleware('http')
+    async def protect_requests(request: Request, call_next):
+        if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
+            origin = request.headers.get('origin')
+            if origin and origin != f'{request.url.scheme}://{request.url.netloc}':
+                return JSONResponse({'detail': 'Request origin is not allowed.'}, status_code=403)
+            if len(await request.body()) > 65536:
+                return JSONResponse({'detail': 'Request body is too large.'}, status_code=413)
+        response = await call_next(request)
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        if request.url.path.startswith('/api/'):
+            response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    @app.get('/api/health')
+    def health():
+        return {'status': 'ok', 'milestone': 1}
+
+    @app.post('/api/session')
+    def login(body: Login, response: Response, request: Request):
+        previous = request.cookies.get('evalforge_session')
+        token, role = sessions.login(body.key)
+        sessions.active.pop(previous, None)
+        response.set_cookie('evalforge_session', token, httponly=True, samesite='strict',
+                            secure=request.url.scheme == 'https', max_age=8 * 60 * 60)
+        return {'role': role}
+
+    @app.get('/api/session')
+    def session(request: Request):
+        return {'role': sessions.role(request)}
+
+    @app.delete('/api/session')
+    def logout(request: Request, response: Response):
+        sessions.active.pop(request.cookies.get('evalforge_session'), None)
+        response.delete_cookie('evalforge_session')
+        return {'signed_out': True}
+
+    @app.get('/api/workspace', dependencies=[owner])
+    def workspace():
+        return service.workspace(engine)
+
+    @app.get('/api/assignments', dependencies=[reviewer])
+    def assignments():
+        return service.list_assignments(engine)
+
+    @app.get('/api/assignments/{assignment_id}', dependencies=[reviewer])
+    def assignment(assignment_id: str):
+        return service.blind_assignment(engine, assignment_id)
+
+    @app.put('/api/assignments/{assignment_id}/draft', dependencies=[reviewer])
+    def draft(assignment_id: str, body: Draft):
+        return service.save_draft(engine, assignment_id, body.data)
+
+    @app.post('/api/assignments/{assignment_id}/submit', dependencies=[reviewer])
+    def submit(assignment_id: str, body: Submission):
+        return service.submit_review(engine, assignment_id, body)
+
+    @app.post('/api/finalize', dependencies=[owner])
+    def finalize(body: Finalize):
+        return service.finalize(engine, body.abandon_pending)
+
+    @app.get('/api/report', dependencies=[owner])
+    def report():
+        return service.report(engine)
+
+    @app.get('/api/export', dependencies=[owner])
+    def export():
+        return JSONResponse(service.export_records(engine), headers={'Content-Disposition': 'attachment; filename="evalforge-pilot.json"'})
+
+    frontend = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+    if frontend.is_dir():
+        app.mount('/', StaticFiles(directory=frontend, html=True), name='frontend')
+    return app
