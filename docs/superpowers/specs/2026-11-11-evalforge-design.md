@@ -2,7 +2,7 @@
 
 Date: 11 November 2026
 
-Status: proposed design awaiting owner approval. The custom FastAPI and React approach is approved; the detailed scope below is proposed. Nothing described as a release capability is implemented yet.
+Status: approved by the owner on 11 November 2026. Implementation begins with milestone 1; later release capabilities remain planned until verified.
 
 ## Purpose and product analysis
 
