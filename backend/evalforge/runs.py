@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 
 from .catalog import get_version
-from .database import experiments, transaction, trials
+from .database import assignments, experiments, transaction, trials
 from .run_schemas import ExperimentCreate
 from .seed import digest, now
 
@@ -100,6 +100,47 @@ def create_experiment(engine, body: ExperimentCreate):
 def require_preparing(data):
     if data['status'] != 'preparing' or data.get('imported'):
         raise HTTPException(409, 'Execution is sealed for this experiment.')
+
+
+def reviewer_keys(engine):
+    with engine.connect() as connection:
+        return [(row.id, row.data['reviewer_key']) for row in connection.execute(select(experiments))
+                if row.data['status'] in {'open', 'finalized'}]
+
+
+def open_review(engine, identifier):
+    with transaction(engine) as connection:
+        data = get_data(connection, identifier)
+        if data['status'] in {'open', 'finalized'}:
+            return {'pair_count': data.get('pair_count', 0), 'missing_pairs': data.get('missing_pairs', 0)}
+        require_preparing(data)
+        items = trial_rows(connection, identifier)
+        if any(t['status'] in {'queued', 'running'} for t in items):
+            raise HTTPException(409, 'Finish or cancel all attempts before opening blind review.')
+        snapshot = data['snapshot']
+        configurations = snapshot['configurations']
+        pair_count = 0
+        for case in snapshot['cases']:
+            for repetition in range(1, snapshot['repetitions'] + 1):
+                pair = []
+                for config in configurations:
+                    candidates = [t for t in items if t['case_id'] == case['id'] and t['config_id'] == config['id'] and t['repetition'] == repetition]
+                    latest = max(candidates, key=lambda t: t['attempt'])
+                    if latest['status'] == 'succeeded' and latest['data']['output']:
+                        pair.append(latest)
+                if len(pair) != 2:
+                    continue
+                pair_count += 1
+                a, b = (0, 1) if secrets.randbelow(2) else (1, 0)
+                response_map = {t['config_id']: t['data']['output'] for t in pair}
+                case_data = {**case, 'responses': response_map, 'repetition': repetition,
+                             'trial_ids': [t['id'] for t in pair], 'hash': digest(case)}
+                connection.execute(assignments.insert().values(id=str(uuid4()), experiment_id=identifier, ordinal=pair_count,
+                    case_data=case_data, a_key=pair[a]['config_id'], b_key=pair[b]['config_id'], status='pending'))
+        scheduled = len(snapshot['cases']) * snapshot['repetitions']
+        connection.execute(update(experiments).where(experiments.c.id == identifier).values(data={**data, 'status': 'open',
+            'pair_count': pair_count, 'scheduled_pairs': scheduled, 'missing_pairs': scheduled - pair_count, 'review_opened_at': now()}))
+    return {'pair_count': pair_count, 'missing_pairs': scheduled - pair_count}
 
 
 def cancel(engine, identifier):

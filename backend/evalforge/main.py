@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import catalog, providers, runs, service
+from . import catalog, portable, providers, runs, service
 from .database import open_database
 from .schemas import Draft, Finalize, Login, Submission
 from .security import Sessions
@@ -18,7 +18,7 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
     engine = open_database(database_url)
     seed_database(engine)
     catalog.seed_catalog(engine)
-    sessions = Sessions(owner_key, service.workspace(engine)['reviewer_key'])
+    sessions = Sessions(owner_key, lambda: runs.reviewer_keys(engine))
 
     @asynccontextmanager
     async def lifespan(app):
@@ -35,7 +35,8 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
             origin = request.headers.get('origin')
             if origin and origin != f'{request.url.scheme}://{request.url.netloc}':
                 return JSONResponse({'detail': 'Request origin is not allowed.'}, status_code=403)
-            if len(await request.body()) > 65536:
+            limit = 32 * 1024 * 1024 if request.url.path == '/api/import' else 1024 * 1024 if request.url.path == '/api/catalog' else 65536
+            if len(await request.body()) > limit:
                 return JSONResponse({'detail': 'Request body is too large.'}, status_code=413)
         response = await call_next(request)
         response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -81,6 +82,18 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
     def experiment_retry(experiment_id: str, trial_id: str):
         return runs.retry(engine, experiment_id, trial_id)
 
+    @app.post('/api/experiments/{experiment_id}/open-review', dependencies=[owner])
+    def experiment_open_review(experiment_id: str):
+        return runs.open_review(engine, experiment_id)
+
+    @app.get('/api/experiments/{experiment_id}/export', dependencies=[owner])
+    def experiment_export(experiment_id: str):
+        return JSONResponse(portable.export_bundle(engine, experiment_id), headers={'Content-Disposition': 'attachment; filename="evalforge-experiment.json"'})
+
+    @app.post('/api/import', dependencies=[owner])
+    def experiment_import(body: dict):
+        return portable.import_bundle(engine, body)
+
     @app.post('/api/session')
     def login(body: Login, response: Response, request: Request):
         previous = request.cookies.get('evalforge_session')
@@ -101,36 +114,37 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
         return {'signed_out': True}
 
     @app.get('/api/workspace', dependencies=[owner])
-    def workspace():
-        return service.workspace(engine)
+    def workspace(experiment_id: str = 'pilot-01'):
+        return service.workspace(engine, experiment_id)
 
     @app.get('/api/assignments', dependencies=[reviewer])
-    def assignments():
-        return service.list_assignments(engine)
+    def assignments(request: Request):
+        return service.list_assignments(engine, sessions.experiment_id(request))
 
     @app.get('/api/assignments/{assignment_id}', dependencies=[reviewer])
-    def assignment(assignment_id: str):
-        return service.blind_assignment(engine, assignment_id)
+    def assignment(assignment_id: str, request: Request):
+        return service.blind_assignment(engine, assignment_id, sessions.experiment_id(request))
 
     @app.put('/api/assignments/{assignment_id}/draft', dependencies=[reviewer])
-    def draft(assignment_id: str, body: Draft):
-        return service.save_draft(engine, assignment_id, body.data.model_dump(exclude_unset=True))
+    def draft(assignment_id: str, body: Draft, request: Request):
+        return service.save_draft(engine, assignment_id, body.data.model_dump(exclude_unset=True), sessions.experiment_id(request))
 
     @app.post('/api/assignments/{assignment_id}/submit', dependencies=[reviewer])
-    def submit(assignment_id: str, body: Submission):
-        return service.submit_review(engine, assignment_id, body)
+    def submit(assignment_id: str, body: Submission, request: Request):
+        return service.submit_review(engine, assignment_id, body, sessions.experiment_id(request))
 
     @app.post('/api/finalize', dependencies=[owner])
-    def finalize(body: Finalize):
-        return service.finalize(engine, body.abandon_pending)
+    def finalize(body: Finalize, experiment_id: str = 'pilot-01'):
+        return service.finalize(engine, body.abandon_pending, experiment_id)
 
     @app.get('/api/report', dependencies=[owner])
-    def report():
-        return service.report(engine)
+    def report(experiment_id: str = 'pilot-01'):
+        return service.report(engine, experiment_id)
 
     @app.get('/api/export', dependencies=[owner])
-    def export():
-        return JSONResponse(service.export_records(engine), headers={'Content-Disposition': 'attachment; filename="evalforge-pilot.json"'})
+    def export(experiment_id: str = 'pilot-01'):
+        body = service.export_records(engine) if experiment_id == 'pilot-01' else portable.export_bundle(engine, experiment_id)
+        return JSONResponse(body, headers={'Content-Disposition': 'attachment; filename="evalforge-evidence.json"'})
 
     frontend = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
     if frontend.is_dir():

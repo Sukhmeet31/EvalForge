@@ -20,15 +20,15 @@ def rows(connection, experiment_id='pilot-01'):
     return connection.execute(select(assignments).where(assignments.c.experiment_id == experiment_id).order_by(assignments.c.ordinal)).mappings().all()
 
 
-def row(connection, assignment_id):
-    result = connection.execute(select(assignments).where(assignments.c.id == assignment_id)).mappings().first()
+def row(connection, assignment_id, experiment_id='pilot-01'):
+    result = connection.execute(select(assignments).where(assignments.c.id == assignment_id, assignments.c.experiment_id == experiment_id)).mappings().first()
     if result is None:
         raise HTTPException(404, 'Comparison not found.')
     return result
 
 
-def require_open(connection):
-    if experiment(connection)['status'] != 'open':
+def require_open(connection, experiment_id='pilot-01'):
+    if experiment(connection, experiment_id)['status'] != 'open':
         raise HTTPException(409, 'This experiment is finalized. Blind collection is closed.')
 
 
@@ -36,31 +36,32 @@ def responses(item):
     return {side: item['case_data']['responses'][item[f'{side.lower()}_key']] for side in ('A', 'B')}
 
 
-def workspace(engine):
+def workspace(engine, experiment_id='pilot-01'):
     with engine.connect() as connection:
-        data = experiment(connection)
-        counts = Counter(item['status'] for item in rows(connection))
+        data = experiment(connection, experiment_id)
+        counts = Counter(item['status'] for item in rows(connection, experiment_id))
         return {
-            'id': 'pilot-01', 'title': data['title'], 'status': data['status'],
+            'id': experiment_id, 'title': data['title'], 'status': data['status'],
             'dataset_version': data['dataset_version'], 'rubric_version': data['rubric']['version'],
             'total': sum(counts.values()), 'submitted': counts['submitted'],
             'pending': counts['pending'], 'abandoned': counts['abandoned'],
             'configuration_count': len(data['configurations']), 'reviewer_key': data['reviewer_key'],
             'provenance': data['provenance'], 'created_at': data['created_at'],
+            'missing_pairs': data.get('missing_pairs', 0), 'imported': data.get('imported', False),
         }
 
 
-def list_assignments(engine):
+def list_assignments(engine, experiment_id='pilot-01'):
     with engine.connect() as connection:
-        return {'experiment_status': experiment(connection)['status'], 'items': [
+        return {'experiment_status': experiment(connection, experiment_id)['status'], 'items': [
             {'id': item['id'], 'ordinal': item['ordinal'], 'title': item['case_data']['title'],
              'category': item['case_data']['category'], 'status': item['status']}
-            for item in rows(connection)]}
+            for item in rows(connection, experiment_id)]}
 
 
-def blind_assignment(engine, assignment_id):
+def blind_assignment(engine, assignment_id, experiment_id='pilot-01'):
     with engine.connect() as connection:
-        data, item = experiment(connection), row(connection, assignment_id)
+        data, item = experiment(connection, experiment_id), row(connection, assignment_id, experiment_id)
         case = item['case_data']
         return {
             'id': item['id'], 'ordinal': item['ordinal'], 'title': case['title'],
@@ -71,27 +72,28 @@ def blind_assignment(engine, assignment_id):
         }
 
 
-def save_draft(engine, assignment_id, data):
+def save_draft(engine, assignment_id, data, experiment_id='pilot-01'):
     if len(json.dumps(data)) > 40000:
         raise HTTPException(422, 'The draft is too large.')
     with transaction(engine) as connection:
-        require_open(connection)
-        if row(connection, assignment_id)['status'] != 'pending':
+        item = row(connection, assignment_id, experiment_id)
+        require_open(connection, experiment_id)
+        if item['status'] != 'pending':
             raise HTTPException(409, 'This comparison is already closed.')
         connection.execute(update(assignments).where(assignments.c.id == assignment_id).values(draft=data))
     return {'saved': True}
 
 
-def submit_review(engine, assignment_id, submission: Submission):
+def submit_review(engine, assignment_id, submission: Submission, experiment_id='pilot-01'):
     payload = submission.model_dump()
     fingerprint = digest(payload)
     with transaction(engine) as connection:
-        item = row(connection, assignment_id)
+        item = row(connection, assignment_id, experiment_id)
         if item['status'] == 'submitted':
             if item['payload_hash'] == fingerprint:
                 return item['receipt']
             raise HTTPException(409, 'This review was already submitted. Revisions are not available in this milestone.')
-        require_open(connection)
+        require_open(connection, experiment_id)
         if item['status'] != 'pending':
             raise HTTPException(409, 'This comparison is closed.')
         text = responses(item)
@@ -108,30 +110,31 @@ def submit_review(engine, assignment_id, submission: Submission):
         return receipt
 
 
-def finalize(engine, abandon_pending):
+def finalize(engine, abandon_pending, experiment_id='pilot-01'):
     with transaction(engine) as connection:
-        data = experiment(connection)
+        data = experiment(connection, experiment_id)
         if data['status'] == 'finalized':
             return {'status': 'finalized'}
-        pending = [item for item in rows(connection) if item['status'] == 'pending']
+        require_open(connection, experiment_id)
+        pending = [item for item in rows(connection, experiment_id) if item['status'] == 'pending']
         if pending and not abandon_pending:
             raise HTTPException(409, f'{len(pending)} comparisons are still pending. Submit them or explicitly abandon them.')
-        connection.execute(update(assignments).where(assignments.c.status == 'pending').values(status='abandoned'))
-        connection.execute(update(experiments).where(experiments.c.id == 'pilot-01').values(
+        connection.execute(update(assignments).where(assignments.c.experiment_id == experiment_id, assignments.c.status == 'pending').values(status='abandoned'))
+        connection.execute(update(experiments).where(experiments.c.id == experiment_id).values(
             data={**data, 'status': 'finalized', 'finalized_at': now()}))
     return {'status': 'finalized'}
 
 
-def finalized_snapshot(engine):
+def finalized_snapshot(engine, experiment_id='pilot-01'):
     with engine.connect() as connection:
-        data = experiment(connection)
+        data = experiment(connection, experiment_id)
         if data['status'] != 'finalized':
             raise HTTPException(409, 'Finalize the experiment before revealing identities or exporting reviews.')
-        return data, [dict(item) for item in rows(connection)]
+        return data, [dict(item) for item in rows(connection, experiment_id)]
 
 
-def report(engine):
-    data, items = finalized_snapshot(engine)
+def report(engine, experiment_id='pilot-01'):
+    data, items = finalized_snapshot(engine, experiment_id)
     reviews = [item for item in items if item['status'] == 'submitted']
     outcomes = Counter(item['review']['outcome'] for item in reviews)
     decisive = outcomes['A'] + outcomes['B']
@@ -157,6 +160,8 @@ def report(engine):
         'dataset_version': data['dataset_version'], 'dataset_hash': data['dataset_hash'],
         'rubric_version': data['rubric']['version'], 'rubric_hash': data['rubric_hash'],
         'finalized_at': data['finalized_at'],
+        'experiment_id': experiment_id, 'missing_pairs': data.get('missing_pairs', 0),
+        'scheduled_pairs': data.get('scheduled_pairs', len(items)), 'imported': data.get('imported', False),
     }
 
 
