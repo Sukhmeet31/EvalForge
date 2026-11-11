@@ -92,3 +92,13 @@ def test_child_identity_never_matches_an_unrelated_or_reused_process(tmp_path):
     assert not agent_runner.matches_child(record, ['/usr/bin/python', '-m', 'other.task', str(tmp_path)], '12345', tmp_path)
     assert not agent_runner.matches_child(record, command, '99999', tmp_path)
     assert not agent_runner.matches_child(record, command, '12345', tmp_path / 'different-attempt')
+
+
+def test_cleanup_failure_cannot_be_reported_as_success(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(agent_runner.platform, 'system', lambda: 'Linux')
+    def unavailable(*args, **kwargs):
+        raise subprocess.TimeoutExpired('docker', 10)
+    monkeypatch.setattr(agent_runner.subprocess, 'run', unavailable)
+    with pytest.raises(RuntimeError, match='cleanup'):
+        agent_runner.cleanup('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')

@@ -1,0 +1,72 @@
+{
+  "reference": [
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/"
+    },
+    {
+      "type": "click",
+      "label": "Edit Mira Chen"
+    },
+    {
+      "type": "fill",
+      "label": "Team",
+      "value": "Operations"
+    },
+    {
+      "type": "fill",
+      "label": "Status",
+      "value": "paused"
+    },
+    {
+      "type": "click",
+      "label": "Save contact"
+    },
+    {
+      "type": "observe"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/edit?id=contact-1"
+    },
+    {
+      "type": "fill",
+      "label": "Status",
+      "value": "paused"
+    },
+    {
+      "type": "fill",
+      "label": "Team",
+      "value": "Operations"
+    },
+    {
+      "type": "click",
+      "label": "Save contact"
+    },
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/"
+    },
+    {
+      "type": "click",
+      "label": "Edit Mira Chen"
+    },
+    {
+      "type": "fill",
+      "label": "Team",
+      "value": "Operations"
+    },
+    {
+      "type": "click",
+      "label": "Save contact"
+    }
+  ]
+}

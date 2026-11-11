@@ -1,0 +1,1 @@
+Update /workspace/inventory.db using Python's sqlite3 library. Set inventory.reorder to 1 when quantity is strictly less than 5, and 0 otherwise. Preserve all IDs, names, quantities, and the metadata table. Commit the changes. The schema is provided in /workspace/seed.sql; preserve that file too.

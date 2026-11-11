@@ -9,7 +9,8 @@ from fastapi import HTTPException
 from .seed import digest
 
 TASK_ROOT = Path(__file__).resolve().parents[2] / 'benchmarks' / 'tasks'
-ALLOWLIST = ('paid-orders', 'create-contact')
+ALLOWLIST = ('paid-orders', 'validate-records', 'inventory-update', 'repair-discount', 'aggregate-errors', 'repair-config',
+             'create-contact', 'update-contact', 'export-contacts', 'recover-validation')
 
 
 def task_path(identifier: str) -> Path:

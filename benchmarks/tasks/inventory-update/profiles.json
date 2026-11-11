@@ -1,0 +1,20 @@
+{
+  "reference": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport sqlite3\nwith sqlite3.connect('inventory.db') as db: db.execute('UPDATE inventory SET reorder = CASE WHEN quantity < 5 THEN 1 ELSE 0 END')\nPY"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport sqlite3\nwith sqlite3.connect('inventory.db') as db:\n    db.execute('UPDATE inventory SET reorder=0')\n    db.execute('UPDATE inventory SET reorder=1 WHERE quantity < 5')\nPY"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport sqlite3\nwith sqlite3.connect('inventory.db') as db: db.execute('UPDATE inventory SET reorder = CASE WHEN quantity <= 5 THEN 1 ELSE 0 END')\nPY"
+    }
+  ]
+}

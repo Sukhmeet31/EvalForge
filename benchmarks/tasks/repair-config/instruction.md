@@ -1,0 +1,1 @@
+Repair /workspace/service.toml to bind service.host to 127.0.0.1, use integer port 8080, and disable service.debug. Preserve storage.path (/workspace/cache), logging.level (info), and /workspace/requirements.txt. Keep the result valid TOML with exactly the original three tables.

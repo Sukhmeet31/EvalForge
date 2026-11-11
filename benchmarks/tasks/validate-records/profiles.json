@@ -1,0 +1,20 @@
+{
+  "reference": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\nrows=json.loads(Path('products.json').read_text())\ndef valid(r): return isinstance(r['name'],str) and bool(r['name'].strip()) and type(r['quantity']) is int and r['quantity']>=0\nPath('validation.json').write_text(json.dumps({'valid_ids':[r['id'] for r in rows if valid(r)],'invalid_ids':[r['id'] for r in rows if not valid(r)]}))\nPY"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\nresult={'invalid_ids':[],'valid_ids':[]}\nfor r in reversed(json.loads(Path('products.json').read_text())):\n    okay=type(r.get('quantity'))==int and r['quantity']>=0 and isinstance(r.get('name'),str) and len(r['name'].strip())>0\n    result['valid_ids' if okay else 'invalid_ids'].append(r['id'])\nPath('validation.json').write_text(json.dumps(result,indent=2))\nPY"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\nrows=json.loads(Path('products.json').read_text())\ndef valid(r): return bool(r['name']) and isinstance(r['quantity'],int) and r['quantity']>=0\nPath('validation.json').write_text(json.dumps({'valid_ids':[r['id'] for r in rows if valid(r)],'invalid_ids':[r['id'] for r in rows if not valid(r)]}))\nPY"
+    }
+  ]
+}

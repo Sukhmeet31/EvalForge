@@ -1,0 +1,20 @@
+{
+  "reference": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nfrom pathlib import Path\nPath('pricing.py').write_text('def apply_discount(price_cents, percent):\\n    return price_cents * (100 - percent) // 100\\n')\nPY"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nfrom pathlib import Path\nPath('pricing.py').write_text('def apply_discount(price_cents, percent):\\n    remaining = price_cents * (100 - percent)\\n    cents, fraction = divmod(remaining, 100)\\n    return cents\\n')\nPY"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nfrom pathlib import Path\nPath('pricing.py').write_text('def apply_discount(price_cents, percent):\\n    return round(price_cents * (100 - percent) / 100)\\n')\nPY"
+    }
+  ]
+}

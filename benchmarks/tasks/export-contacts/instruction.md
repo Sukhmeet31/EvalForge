@@ -1,0 +1,1 @@
+At http://127.0.0.1:8000, filter the contact list to Team Research and use Export filtered. This bundled application saves the CSV to /workspace/export.csv. Export only the Research contacts and preserve every contact. Use the browser controls.

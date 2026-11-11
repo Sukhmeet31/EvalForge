@@ -40,6 +40,25 @@ class OutcomeVerifier(BaseVerifier):
         if result.return_code != 0 or len((result.stdout or '').encode()) > 65536:
             raise RuntimeError(f'Outcome collection failed: {result.return_code}: {(result.stderr or result.stdout or "")[:2000]}')
         evidence = json.loads(result.stdout)
+        probe = tasks.task_path(self.task_id) / 'tests' / 'probe.py'
+        if probe.is_file():
+            # Repaired task code executes only as the unprivileged agent, through the
+            # same bounded helper. Expected values remain in the host verifier.
+            encoded_probe = base64.b64encode(probe.read_bytes()).decode()
+            probe_command = 'python -I -c ' + shlex.quote("import base64; exec(compile(base64.b64decode(" + repr(encoded_probe) + "),'<behavior-probe>','exec'))")
+            payload = base64.b64encode(json.dumps({'command': probe_command, 'timeout': 5}).encode()).decode()
+            observed = await self.environment.exec('python -I /opt/runtime/terminal_tool.py ' + shlex.quote(payload), user='1000', timeout_sec=10)
+            evidence['outputs'] = None
+            if observed.return_code == 0:
+                try:
+                    observation = json.loads(observed.stdout)
+                    if observation['exit_code'] == 0 and not observation['truncated']:
+                        evidence['outputs'] = json.loads(observation['text'])
+                except (ValueError, KeyError, TypeError):
+                    pass
+            stopped = await self.environment.exec('python -I -c ' + shlex.quote(stop), user='root', timeout_sec=5)
+            if stopped.return_code != 0:
+                raise RuntimeError('Behavior probe cleanup failed.')
         verification = tasks.verify(self.task_id, evidence)
         path = self.output_dir / 'outcome.json'
         path.write_text(json.dumps(evidence), encoding='utf-8')

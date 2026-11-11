@@ -1,0 +1,6 @@
+{"service":"api","level":"ERROR"}
+{"service":"worker","level":"WARN"}
+{"service":"api","level":"INFO"}
+{"service":"worker","level":"ERROR"}
+{"service":"api","level":"ERROR"}
+{"service":"cache","level":"INFO"}

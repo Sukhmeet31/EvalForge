@@ -1,0 +1,1 @@
+At http://127.0.0.1:8000, edit Mira Chen's existing contact. Change Team to Operations and Status to paused. Preserve her name and email, preserve Noah Kim's record, and do not create a duplicate. Use the browser controls.

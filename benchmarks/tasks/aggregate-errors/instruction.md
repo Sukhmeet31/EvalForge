@@ -1,0 +1,1 @@
+Read /workspace/events.jsonl. Count records whose level is exactly ERROR, grouped by service, ignoring WARN and INFO. Write /workspace/error-counts.json as an object from service name to integer count. Omit services with zero errors and preserve the log input.

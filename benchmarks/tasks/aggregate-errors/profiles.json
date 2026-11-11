@@ -1,0 +1,20 @@
+{
+  "reference": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\nfrom collections import Counter\ncounts=Counter(json.loads(line)['service'] for line in Path('events.jsonl').read_text().splitlines() if json.loads(line)['level']=='ERROR')\nPath('error-counts.json').write_text(json.dumps(counts))\nPY"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\ncounts={}\nfor line in reversed(Path('events.jsonl').read_text().splitlines()):\n    event=json.loads(line)\n    if event['level']=='ERROR': counts[event['service']]=counts.get(event['service'],0)+1\nPath('error-counts.json').write_text(json.dumps(counts,sort_keys=True))\nPY"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nimport json\nfrom pathlib import Path\nfrom collections import Counter\ncounts=Counter(json.loads(line)['service'] for line in Path('events.jsonl').read_text().splitlines() if json.loads(line)['level'] in ('ERROR','WARN'))\nPath('error-counts.json').write_text(json.dumps(counts))\nPY"
+    }
+  ]
+}

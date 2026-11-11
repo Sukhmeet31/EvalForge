@@ -1,0 +1,51 @@
+{
+  "reference": [
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/"
+    },
+    {
+      "type": "fill",
+      "label": "Team filter",
+      "value": "Research"
+    },
+    {
+      "type": "click",
+      "label": "Apply filter"
+    },
+    {
+      "type": "click",
+      "label": "Export filtered"
+    },
+    {
+      "type": "observe"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/?team=Research"
+    },
+    {
+      "type": "click",
+      "label": "Export filtered"
+    },
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "navigate",
+      "url": "http://127.0.0.1:8000/"
+    },
+    {
+      "type": "click",
+      "label": "Export filtered"
+    },
+    {
+      "type": "observe"
+    }
+  ]
+}

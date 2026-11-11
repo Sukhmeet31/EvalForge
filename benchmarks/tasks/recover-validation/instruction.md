@@ -1,0 +1,1 @@
+At http://127.0.0.1:8000, try to create Asha Rao in Team Research with the deliberately invalid email asha@. Submit once and observe the validation error. Correct the email to asha@example.test and save the contact with active status. Preserve Mira Chen's record and create Asha only once. Use the browser controls.

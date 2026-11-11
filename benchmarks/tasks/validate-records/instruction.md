@@ -1,0 +1,1 @@
+Read /workspace/products.json. A valid product has a nonempty string name and a quantity that is an integer (not a boolean) greater than or equal to zero. Write /workspace/validation.json with exactly two keys: valid_ids and invalid_ids, each containing every corresponding product ID once. Preserve the input. Python 3 is available.

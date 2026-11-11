@@ -107,7 +107,8 @@ def cleanup(attempt_id):
         if ids:
             subprocess.run(['docker', 'rm', '-f', *ids], capture_output=True, timeout=20, check=True)
     except (OSError, subprocess.SubprocessError):
-        return
+        # Keep the durable claim occupied until cleanup can be confirmed.
+        raise RuntimeError('Container cleanup could not be confirmed. Restore Docker before restarting the worker.') from None
 
 
 def failure(code, status='infrastructure_error'):
@@ -130,7 +131,7 @@ def execute_attempt(claim, directory, cancelled):
         return failure('cancelled', 'cancelled')
     (root / 'claim.json').write_text(json.dumps(claim), encoding='utf-8')
     child_env = {k: v for k, v in os.environ.items() if k in {'PATH', 'HOME', 'TMPDIR', 'LANG', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'VIRTUAL_ENV'}}
-    child_env.update({'PYTHONPATH': str(Path(__file__).resolve().parents[1]), 'HARBOR_DISABLE_TELEMETRY': '1'})
+    child_env.update({'PYTHONPATH': str(Path(__file__).resolve().parents[1]), 'HARBOR_TELEMETRY': 'off'})
     began = time.monotonic()
     forced = None
     with (root / 'runner.log').open('wb') as log:

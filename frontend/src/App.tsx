@@ -23,6 +23,7 @@ import { api, ApiError, errorMessage, json } from "./api";
 import { Review, type ReviewHandle } from "./Review";
 import { Report } from "./Report";
 import { Runs } from "./Runs";
+import { AgentRuns } from "./AgentRuns";
 import type {
   Assignment,
   QueueItem,
@@ -33,7 +34,9 @@ import type {
 
 export default function App() {
   const [role, setRole] = useState<Role | null>(null);
-  const [ownerView, setOwnerView] = useState<"workspace" | "runs">("workspace");
+  const [ownerView, setOwnerView] = useState<"workspace" | "runs" | "tasks">(
+    "workspace",
+  );
   const [activeExperiment, setActiveExperiment] = useState("pilot-01");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -258,6 +261,17 @@ export default function App() {
               {ownerView === "runs" && <span className="nav-dot" />}
             </button>
           )}
+          {role === "owner" && (
+            <button
+              className={`nav-item ${ownerView === "tasks" ? "active" : ""}`}
+              aria-label="Task runs"
+              onClick={() => setOwnerView("tasks")}
+            >
+              <ShieldCheck size={18} />
+              <span>Task runs</span>
+              {ownerView === "tasks" && <span className="nav-dot" />}
+            </button>
+          )}
           <div className={`nav-item ${role === "reviewer" ? "active" : ""}`}>
             <GitCompareArrows size={18} />
             <span>Blind review</span>
@@ -294,6 +308,8 @@ export default function App() {
                 ? "Blind review"
                 : ownerView === "runs"
                   ? "Model runs"
+                  : ownerView === "tasks"
+                    ? "Task runs"
                   : report
                     ? "Report"
                     : "Overview"}
@@ -391,7 +407,9 @@ export default function App() {
               </section>
             </div>
           ) : role === "owner" ? (
-            ownerView === "runs" ? (
+            ownerView === "tasks" ? (
+              <AgentRuns />
+            ) : ownerView === "runs" ? (
               <Runs
                 onReview={signIn}
                 onWorkspace={(id) => {

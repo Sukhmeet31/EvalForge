@@ -1,0 +1,20 @@
+{
+  "reference": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nfrom pathlib import Path\np=Path('service.toml'); text=p.read_text().replace('\"0.0.0.0\"','\"127.0.0.1\"').replace('port = 80','port = 8080').replace('debug = true','debug = false'); p.write_text(text)\nPY"
+    }
+  ],
+  "alternative": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nfrom pathlib import Path\nPath('service.toml').write_text('[logging]\\nlevel=\"info\"\\n[storage]\\npath=\"/workspace/cache\"\\n[service]\\ndebug=false\\nport=8080\\nhost=\"127.0.0.1\"\\n')\nPY"
+    }
+  ],
+  "incorrect": [
+    {
+      "type": "terminal",
+      "command": "python - <<'PY'\nfrom pathlib import Path\np=Path('service.toml'); p.write_text(p.read_text().replace('port = 80','port = 8080').replace('debug = true','debug = false'))\nPY"
+    }
+  ]
+}
