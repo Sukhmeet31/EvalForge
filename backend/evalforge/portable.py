@@ -1,8 +1,10 @@
 """Versioned, inert conversation records. Imports never schedule model execution."""
 import json
+import math
 import re
 import secrets
 from copy import deepcopy
+from datetime import datetime
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -22,7 +24,7 @@ EXPERIMENT_FIELDS = {'title', 'status', 'created_at', 'snapshot', 'snapshot_hash
 TRIAL_FIELDS = {'id', 'experiment_id', 'case_id', 'config_id', 'repetition', 'attempt', 'status', 'data'}
 ATTEMPT_FIELDS = {'created_at', 'previous_attempt_id', 'output', 'usage', 'cost_usd', 'possibly_incurred_usage',
     'started_at', 'timeout_seconds', 'finished_at', 'reported_model', 'error_category', 'error_message',
-    'provider_metadata', 'latency_ms', 'output_hash'}
+    'provider_metadata', 'latency_ms', 'output_hash', 'cancel_requested'}
 ASSIGNMENT_FIELDS = {'id', 'experiment_id', 'ordinal', 'case_data', 'a_key', 'b_key', 'status', 'draft', 'review',
     'submitted_at', 'payload_hash', 'receipt'}
 CLOSED_STATES = {'succeeded', 'model_failed', 'infrastructure_error', 'cancelled', 'interrupted'}
@@ -39,6 +41,20 @@ def keys(value, allowed, required=()):
 
 def identifier(value):
     require(isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,159}', value), 'Invalid record identifier.')
+
+
+def timestamp(value):
+    require(isinstance(value, str) and 1 <= len(value) <= 64, 'Invalid timestamp.')
+    parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    require(parsed.tzinfo is not None, 'Timestamps require an explicit timezone.')
+
+
+def number(value, maximum):
+    require(type(value) in (int, float) and math.isfinite(value) and 0 <= value <= maximum, 'Invalid numeric measurement.')
+
+
+def optional_text(value, maximum):
+    require(value is None or isinstance(value, str) and len(value) <= maximum, 'Invalid text field.')
 
 
 def export_bundle(engine, identifier):
@@ -65,10 +81,22 @@ def validate_bundle(body):
     identifier(body['source_id'])
     require(body['artifact_manifest'] == [], 'This conversation format has no external artifacts.')
     data = body['experiment']
-    keys(data, EXPERIMENT_FIELDS, {'title', 'status', 'snapshot', 'snapshot_hash', 'provenance', 'configurations', 'rubric'})
+    keys(data, EXPERIMENT_FIELDS, EXPERIMENT_FIELDS - {'finalized_at'})
     require(data['status'] in {'open', 'finalized'}, 'Only sealed review records can be imported.')
     require(data['provenance'] in {'authored_fixtures', 'live_provider'}, 'Invalid source provenance.')
     require(isinstance(data['title'], str) and 0 < len(data['title']) <= 150, 'Invalid experiment title.')
+    timestamp(data['created_at'])
+    timestamp(data['review_opened_at'])
+    if data['status'] == 'finalized':
+        timestamp(data['finalized_at'])
+    elif 'finalized_at' in data:
+        raise ValueError('An open collection cannot have a finalization timestamp.')
+    require(isinstance(data['reviewer'], str) and 0 < len(data['reviewer']) <= 150, 'Invalid declared reviewer.')
+    require(type(data['cancel_requested']) is bool, 'Invalid cancellation flag.')
+    if data['execution_started_at'] is not None:
+        number(data['execution_started_at'], 10**12)
+    for key in ('pair_count', 'scheduled_pairs', 'missing_pairs'):
+        require(type(data[key]) is int and 0 <= data[key] <= 150, 'Invalid pair count.')
     snapshot = data['snapshot']
     keys(snapshot, {'dataset', 'rubric', 'cases', 'configurations', 'repetitions', 'limits', 'environment'},
          {'dataset', 'rubric', 'cases', 'configurations', 'repetitions', 'limits', 'environment'})
@@ -92,11 +120,14 @@ def validate_bundle(body):
     for config in configs:
         keys(config, set(Configuration.model_fields) | {'adapter_version', 'prompt_hash', 'hash', 'source'}, {'hash', 'adapter_version', 'prompt_hash', 'source'})
         Configuration.model_validate({k: v for k, v in config.items() if k in Configuration.model_fields})
+        require(isinstance(config['source'], str) and 0 < len(config['source']) <= 200, 'Invalid configuration source.')
+        require(isinstance(config['adapter_version'], str) and 0 < len(config['adapter_version']) <= 150, 'Invalid adapter version.')
         require(config['prompt_hash'] == digest(config['instructions']) and config['hash'] == digest({k: v for k, v in config.items() if k not in {'hash', 'source'}}), 'Configuration checksum mismatch.')
     config_map = {c['id']: c for c in configs}
     require(len(config_map) == 2 and len({c['provider'] for c in configs}) == 1, 'Invalid configuration pairing.')
     require(data['configurations'] == configs and data['rubric'] == snapshot['rubric']['data'], 'Experiment copies do not match immutable snapshots.')
     require(data.get('dataset_hash') == snapshot['dataset']['hash'] and data.get('rubric_hash') == snapshot['rubric']['hash'], 'Experiment version hash mismatch.')
+    require(data['dataset_version'] == snapshot['dataset']['data']['version'], 'Dataset version mismatch.')
     require(isinstance(body['trials'], list) and 1 <= len(body['trials']) <= limits.max_attempts, 'Invalid attempt count.')
     trial_map = {}
     slots = set()
@@ -110,13 +141,27 @@ def validate_bundle(body):
         require(slot not in slots, 'Duplicate attempt slot.')
         slots.add(slot)
         record = trial['data']
-        keys(record, ATTEMPT_FIELDS, {'created_at', 'previous_attempt_id', 'output', 'usage', 'cost_usd', 'possibly_incurred_usage'})
+        keys(record, ATTEMPT_FIELDS, {'created_at', 'finished_at', 'previous_attempt_id', 'output', 'usage', 'cost_usd', 'possibly_incurred_usage'})
+        timestamp(record['created_at'])
+        timestamp(record['finished_at'])
+        if 'started_at' in record:
+            timestamp(record['started_at'])
+        require(type(record['possibly_incurred_usage']) is bool and type(record.get('cancel_requested', False)) is bool, 'Invalid attempt flag.')
+        if record['previous_attempt_id'] is not None:
+            identifier(record['previous_attempt_id'])
+        for field, maximum in [('reported_model', 200), ('error_category', 100), ('error_message', 1000), ('output_hash', 64)]:
+            optional_text(record.get(field), maximum)
+        if 'latency_ms' in record:
+            number(record['latency_ms'], 10**9)
+        if 'timeout_seconds' in record:
+            number(record['timeout_seconds'], 60)
         output = record['output']
         require(output is None or isinstance(output, str) and len(output) <= 100000, 'Invalid output.')
         if output is not None:
             require(record.get('output_hash') == digest(output), 'Output checksum mismatch.')
         if trial['status'] == 'succeeded':
             require(isinstance(output, str) and bool(output.strip()), 'Successful attempt requires text.')
+            require(not record.get('cancel_requested', False), 'Cancelled attempts cannot be successful.')
         usage = record['usage']
         if usage is not None:
             keys(usage, {'input_tokens', 'output_tokens', 'total_tokens'}, {'input_tokens', 'output_tokens', 'total_tokens'})
@@ -125,9 +170,26 @@ def validate_bundle(body):
         metadata = record.get('provider_metadata')
         if metadata is not None:
             keys(metadata, {'provenance', 'total_duration', 'load_duration', 'prompt_eval_duration', 'eval_duration', 'model_digest', 'model_details'})
+            optional_text(metadata.get('provenance'), 100)
+            optional_text(metadata.get('model_digest'), 64)
+            for field in ('total_duration', 'load_duration', 'prompt_eval_duration', 'eval_duration'):
+                if field in metadata:
+                    require(type(metadata[field]) is int, 'Invalid provider duration.')
+                    number(metadata[field], 10**15)
             # No arbitrary nested provider fields, credentials, URLs or executable artifacts.
             if 'model_details' in metadata:
                 keys(metadata['model_details'], {'parent_model', 'format', 'family', 'families', 'parameter_size', 'quantization_level', 'context_length', 'embedding_length'})
+                details = metadata['model_details']
+                for field in ('parent_model', 'format', 'family', 'parameter_size', 'quantization_level'):
+                    optional_text(details.get(field), 200)
+                for field in ('context_length', 'embedding_length'):
+                    if field in details:
+                        require(type(details[field]) is int, 'Invalid model details.')
+                        number(details[field], 10**9)
+                if details.get('families') is not None:
+                    require(isinstance(details['families'], list) and len(details['families']) <= 30, 'Invalid model families.')
+                    for family in details['families']:
+                        require(isinstance(family, str) and len(family) <= 100, 'Invalid model family.')
         trial_map[trial['id']] = trial
     for trial in trial_map.values():
         previous = trial['data']['previous_attempt_id']
@@ -160,6 +222,8 @@ def validate_bundle(body):
         if item['draft'] is not None:
             DraftData.model_validate(item['draft'])
         if item['status'] == 'submitted':
+            timestamp(item['submitted_at'])
+            require(item['draft'] is None and item['receipt'] is not None, 'Submitted review state is incomplete.')
             review = Submission.model_validate(item['review'])
             require(item['payload_hash'] == digest(review.model_dump()), 'Review checksum mismatch.')
             for evidence in review.evidence:
@@ -167,10 +231,11 @@ def validate_bundle(body):
                     text = case['responses'][item['a_key'] if evidence.side == 'A' else item['b_key']]
                     require(text[evidence.start:evidence.end] == evidence.quote and evidence.end <= len(text), 'Evidence span mismatch.')
         else:
-            require(item['review'] is None, 'Unsubmitted assignment contains a review.')
+            require(item['review'] is None and item['submitted_at'] is None and item['payload_hash'] is None and item['receipt'] is None, 'Unsubmitted assignment contains submitted state.')
         if item['receipt'] is not None:
             keys(item['receipt'], {'id', 'status', 'submitted_at'}, {'id', 'status', 'submitted_at'})
             require(item['receipt']['id'] == item['id'] and item['receipt']['status'] == item['status'], 'Receipt mismatch.')
+            require(item['receipt']['submitted_at'] == item['submitted_at'], 'Receipt timestamp mismatch.')
         if data['status'] == 'finalized':
             require(item['status'] != 'pending', 'Finalized records cannot contain pending reviews.')
     scheduled = len(case_map) * snapshot['repetitions']

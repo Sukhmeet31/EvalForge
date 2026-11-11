@@ -79,3 +79,33 @@ def test_conflicting_source_import_is_rejected(run_owner):
     other['experiment']['title'] = 'Another title'
     other['content_hash'] = digest({k: v for k, v in other.items() if k != 'content_hash'})
     assert run_owner.post('/api/import', json=other).status_code == 409
+
+
+@pytest.mark.parametrize('field', ['created_at', 'dataset_version', 'rubric_hash', 'reviewer', 'finalized_at'])
+def test_missing_required_experiment_fields_cannot_poison_history(run_owner, field):
+    bundle = exported(run_owner)
+    del bundle['experiment'][field]
+    bundle['content_hash'] = digest({k: v for k, v in bundle.items() if k != 'content_hash'})
+    assert run_owner.post('/api/import', json=bundle).status_code == 422
+    history = run_owner.get('/api/experiments')
+    assert history.status_code == 200
+    assert len(history.json()['items']) == 1
+
+
+@pytest.mark.parametrize('mutation', ['created_at_object', 'error_object', 'latency_nan', 'submitted_at_object', 'config_source_object'])
+def test_malformed_record_types_do_not_reach_the_workbench(run_owner, mutation):
+    bundle = exported(run_owner)
+    if mutation == 'created_at_object':
+        bundle['experiment']['created_at'] = {'bad': 'date'}
+    elif mutation == 'error_object':
+        bundle['trials'][0]['data']['error_message'] = {'bad': 'message'}
+    elif mutation == 'latency_nan':
+        bundle['trials'][0]['data']['latency_ms'] = 'not-a-number'
+    elif mutation == 'submitted_at_object':
+        bundle['assignments'][0]['submitted_at'] = {'bad': 'date'}
+    else:
+        bundle['experiment']['snapshot']['configurations'][0]['source'] = {'bad': 'source'}
+        bundle['experiment']['configurations'] = deepcopy(bundle['experiment']['snapshot']['configurations'])
+        bundle['experiment']['snapshot_hash'] = digest(bundle['experiment']['snapshot'])
+    bundle['content_hash'] = digest({k: v for k, v in bundle.items() if k != 'content_hash'})
+    assert run_owner.post('/api/import', json=bundle).status_code == 422

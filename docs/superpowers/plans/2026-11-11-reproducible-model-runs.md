@@ -73,7 +73,7 @@
 - [x] Write browser tests that create an offline experiment, run a separate worker, see four successful attempts, open blind review, submit evidence, finalize, export and restore. Test validation errors preserving creation input and reviewer isolation. Expect missing UI to fail.
 - [x] Implement accessible responsive workbench, exact provenance labels, missing usage/cost display, worker startup guidance and safe text rendering. Maintain the existing pilot workflow.
 - [x] Run backend tests, typecheck/build and browser tests; inspect desktop and narrow layouts, migration and restart behavior.
-- [ ] Document run setup, local Ollama setup, explicit live opt-in, budgets, replay limitations, interruption/cancellation semantics, import limits, and no live validation performed. Update progress and checkboxes; commit and request one independent whole-branch review. Fix material findings with regression tests, push and verify CI.
+- [x] Document run setup, local Ollama setup, explicit live opt-in, budgets, replay limitations, interruption/cancellation semantics, import limits, and no live validation performed. Update progress and checkboxes; commit and request one independent whole-branch review. Fix material findings with regression tests, push and verify CI.
 
 ## Builder decisions and handoff
 

@@ -152,6 +152,10 @@ def cancel(engine, identifier):
             if item['status'] == 'queued':
                 connection.execute(update(trials).where(trials.c.id == item['id']).values(status='cancelled',
                     data={**item['data'], 'finished_at': now(), 'error_category': 'cancelled'}))
+            elif item['status'] == 'running':
+                # Keep the lease active, but cancellation belongs to this attempt forever.
+                connection.execute(update(trials).where(trials.c.id == item['id']).values(
+                    data={**item['data'], 'cancel_requested': True}))
     return get_experiment(engine, identifier)
 
 

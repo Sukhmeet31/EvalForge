@@ -235,6 +235,7 @@ export function Runs({ onReview, onWorkspace }: Props) {
         <button
           className="button primary"
           onClick={() => {
+            creationRequest.current = { fingerprint: "", id: "" };
             setCreating(true);
             setError("");
           }}

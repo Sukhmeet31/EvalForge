@@ -101,7 +101,7 @@ def work_once(engine, allow_live=False):
             if item['status'] != 'running' or item['worker_id'] != claim['worker_id']:
                 return True
             experiment = get_data(connection, claim['experiment_id'])
-            status = 'cancelled' if experiment['cancel_requested'] else result.status
+            status = 'cancelled' if experiment['cancel_requested'] or item['data'].get('cancel_requested') else result.status
             record = {**item['data'], **result.as_dict(), 'finished_at': now(),
                       'latency_ms': round((time.monotonic() - started) * 1000, 3),
                       'output_hash': digest(result.output) if result.output is not None else None}

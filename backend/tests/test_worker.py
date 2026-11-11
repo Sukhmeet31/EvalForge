@@ -1,6 +1,7 @@
 import importlib
 import importlib.util
 import time
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import select, update
@@ -103,4 +104,33 @@ def test_deadline_and_total_attempt_limits_are_enforced(run_owner):
     assert run_owner.post(f"/api/experiments/{experiment['id']}/retry/{claim['id']}").status_code == 409
     assert worker.work_once(engine) is False
     assert detail(run_owner, experiment['id'])['counts'] == {'interrupted': 1, 'cancelled': 3}
+    engine.dispose()
+
+
+def test_retry_after_cancel_does_not_revive_cancelled_inflight_attempt(run_owner, monkeypatch):
+    worker = worker_module()
+    experiment = create(run_owner)
+    engine = open_database(run_owner.database_url)
+    started, release = threading.Event(), threading.Event()
+    original = worker.execute_bounded
+    def delayed(claim):
+        started.set()
+        assert release.wait(5)
+        return original(claim)
+    monkeypatch.setattr(worker, 'execute_bounded', delayed)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(worker.work_once, engine)
+        try:
+            assert started.wait(5)
+            run_owner.post(f"/api/experiments/{experiment['id']}/cancel")
+            saved = detail(run_owner, experiment['id'])
+            running = next(item for item in saved['trials'] if item['status'] == 'running')
+            sibling = next(item for item in saved['trials'] if item['status'] == 'cancelled')
+            assert run_owner.post(f"/api/experiments/{experiment['id']}/retry/{sibling['id']}").status_code == 200
+        finally:
+            release.set()
+        assert future.result(timeout=5)
+    saved = detail(run_owner, experiment['id'])
+    assert next(item for item in saved['trials'] if item['id'] == running['id'])['status'] == 'cancelled'
+    assert next(item for item in saved['trials'] if item['attempt'] == 2)['status'] == 'queued'
     engine.dispose()

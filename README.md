@@ -75,6 +75,8 @@ GitHub Actions runs these checks on Linux. Initial local verification is on Wind
 
 Choose **Model runs** after signing in as owner. Each experiment freezes a dataset version, rubric version, two configurations, instructions, seed, sampling parameters, repetitions, limits and application/runtime information. Publishing edited dataset/rubric JSON creates a new content-hashed version; existing experiments retain their inputs.
 
+![Model runs workbench](docs/images/model-runs.jpg)
+
 The first live adapter supports **installed local Ollama GGUF models**, as selected by the owner. It connects only to `http://127.0.0.1:11434`, disables proxies/redirects, checks the selected model digest before generation and rejects cloud/remote entries. It does not install Ollama, pull models, or silently fall back to fixtures. Start Ollama and install a local model separately, then refresh the model inventory. Both configurations may use the same model with different instructions or parameters.
 
 Ollama's [generate endpoint](https://docs.ollama.com/api/generate) supplies response text, completion state and optional token/duration measurements; its [model inventory](https://docs.ollama.com/api/tags) supplies digests. This adapter requests non-streaming generation, a 32,768-token context, a bounded `num_predict`, and no thinking output. Reference answers stay in the owner record and never enter generation requests.
@@ -120,6 +122,7 @@ This milestone can make explicitly enabled local Ollama calls, but none have bee
 
 - [Approved design and analysis](docs/superpowers/specs/2026-11-11-evalforge-design.md)
 - [Milestone implementation plan](docs/superpowers/plans/2026-11-11-first-working-slice.md)
+- [Reproducible model runs plan](docs/superpowers/plans/2026-11-11-reproducible-model-runs.md)
 - [Progress and decisions](docs/PROGRESS.md)
 
 Third-party UI/font license texts are included in `frontend/public/licenses/` and copied into the frontend build.

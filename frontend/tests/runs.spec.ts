@@ -24,6 +24,43 @@ test("owner can open model runs on a narrow screen", async ({ page }) => {
   ).toBe(true);
 });
 
+test("New experiment creates a distinct run with unchanged settings", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Access key").fill(ownerKey);
+  await page
+    .getByRole("button", { name: "Open workspace", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Model runs", exact: true }).click();
+  await page
+    .getByLabel("Experiment title")
+    .fill("Repeated experiment settings");
+  await page.getByLabel("Execution source").selectOption("fixture");
+  const firstRequest = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/experiments") &&
+      response.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: "Create experiment", exact: true })
+    .click();
+  const first = await (await firstRequest).json();
+  await page
+    .getByRole("button", { name: "New experiment", exact: true })
+    .click();
+  const secondRequest = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/experiments") &&
+      response.request().method() === "POST",
+  );
+  await page
+    .getByRole("button", { name: "Create experiment", exact: true })
+    .click();
+  const second = await (await secondRequest).json();
+  expect(second.id).not.toBe(first.id);
+});
+
 test("create, execute, review and restore an offline experiment", async ({
   page,
 }) => {

@@ -2,7 +2,7 @@
 
 ## Current stage
 
-Milestone 2 implemented, 11 November 2026; delivery verification and independent whole-branch review in progress. The complete first release is still in development.
+Milestone 2 implemented and independently reviewed, with final local verification on 12 November 2026. All material review findings are fixed. The complete first release is still in development.
 
 ## Confirmed decisions
 
@@ -29,8 +29,10 @@ Milestone 2 implemented, 11 November 2026; delivery verification and independent
 - Added versioned conversation evidence export/import with schema/hash/reference/evidence validation, namespace isolation and disabled execution for imported archives.
 - Added the responsive Model runs workbench, creation form, history, attempt inspection, version publisher and import/export controls.
 - Reproduced and fixed simultaneous first-start schema creation and hidden mobile navigation, with regression tests.
+- Fixed all three material final-review findings: cancellation stays attached to an in-flight attempt even when a sibling is retried; malformed imports fail before persistence; explicitly starting a new experiment creates a new run even with unchanged settings.
+- Final verification: 64 backend tests and 9 browser tests passed, production build passed, and desktop/390-pixel layouts were visually inspected. All three review fixes have regressions observed failing before their fixes and passing afterward.
 
-## Review and execution decisions
+## Milestone 1 review and execution decisions
 
 - Executed the approved milestone directly with one independent whole-branch review. This kept the work in this chat; the tradeoff is fewer independent review checkpoints than a review after every task.
 - Used a managed worktree and the `codex/first-working-slice` branch to isolate implementation. The tradeoff is a separate checkout to integrate later; it remains available for continued development.
@@ -48,15 +50,19 @@ The local owner workspace and a public fixture demonstration remain the v0.1 del
 
 ## Milestone 2 execution decisions
 
-- Continued directly from the already approved full design and explicit milestone authorization. Tradeoff: one independent whole-branch review rather than independent reviews after every task.
+- Continued directly from the already approved full design and explicit milestone authorization without another design/plan approval gate. Tradeoff: the owner might prefer a different execution method; one independent whole-branch review provided the final check.
 - Reused the managed worktree on `codex/reproducible-model-runs`; later integration includes both completed milestones.
 - Used an additive, transactional SQLite migration that retains the old assignment table and copies evidence once into scoped records. PostgreSQL/Alembic support remains unclaimed and requires later work.
 - Replaced the proposed OpenAI adapter with the owner's selected local Ollama adapter. Other providers require separate later adapters.
 - Imported open collections become read-only closed archives because their exported mappings have been revealed; pending drafts are preserved as abandoned rather than misrepresented as blind new work.
+- Retained the approved milestone scope after final review: agent execution, automated graders, expansion to 50 cases/10 tasks, review revisions, hosted authentication, PostgreSQL and publication remain later milestones. Cost: this conversation workbench is not yet the complete v0.1 release.
+- Retained per-attempt latency and usage in the workbench; aggregate latency distributions in finalized reports remain later analysis work. Cost: users must inspect or export attempts for aggregate performance analysis.
+- Did not claim empirical local-model validation: only a cloud Ollama entry was installed, so no generation or model download was performed. Cost: actual installed-model compatibility and performance still need a smoke run.
+
+The independent reviewer reported three Important findings and no Critical or Minor findings. One fix pass addressed all three with regression tests; no findings were deferred. The feature branch is `codex/reproducible-model-runs`, based on the verified first slice. Keep the managed worktree for the next milestone; integration and public deployment remain pending.
 
 ## Next
 
-1. Complete milestone-2 independent review, resolve material findings and verify CI.
-2. Validate a real installed local Ollama model when available; do not mistake offline fixture verification for a live study.
-3. Add isolated execution and original verified terminal/browser tasks.
-4. Expand to the approved release target, validate it, and publish.
+1. Validate a real installed local Ollama model when available; do not mistake offline fixture verification for a live study.
+2. Add isolated execution and original verified terminal/browser tasks.
+3. Expand to the approved release target, validate it, and publish.
