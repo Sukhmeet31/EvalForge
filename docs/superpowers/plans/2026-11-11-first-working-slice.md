@@ -1,6 +1,6 @@
 # EvalForge first working slice implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Deliver a runnable local application with 10 original cases, two labeled fixture configurations, blind reviews, durable evidence, and an owner report.
 
@@ -48,10 +48,10 @@
 
 **Interfaces:** `create_app(database_url: str, owner_key: str) -> FastAPI`; `GET /api/health`; `POST /api/session {key}` sets HttpOnly scoped session cookie; owner `GET /api/workspace` returns experiment metadata/counts plus a reviewer access key; reviewer `GET /api/assignments` and `GET /api/assignments/{id}` return blind case/response/rubric data only. `PUT /api/assignments/{id}/draft` saves a partial form. `POST /api/assignments/{id}/submit` accepts `{outcome, ratings:{A:{dimension:score|null},B:{...}}, evidence:[{side,kind,quote,start,end,note}], rationale, request_id}`. Owner `POST /api/finalize {abandon_pending}` gates reveal; `GET /api/report` and `GET /api/export` return aggregate and underlying records. Only the same idempotency request may repeat a submission; different requests to submitted assignments return conflict in this slice. Revisions are reserved for milestone 2, visibly unavailable rather than falsely claimed.
 
-- [ ] Write `test_workflow.py` against a minimally routable app. Tests assert: unauthenticated requests fail; reviewer cannot access owner endpoints; ten blind stable assignments exist; invalid evidence and incomplete ratings fail without persistence; a valid review survives app restart; duplicate submission returns the same review and total remains one; modified duplicate request conflicts; drafts survive refresh; pending finalization conflicts; explicit abandonment finalizes; finalized assignments cannot submit; report denominator is the submitted count and insufficient/ties do not become wins; exports contain actual evidence and fixture provenance. Use literal expected counts and an emoji case for code-point offsets.
-- [ ] Run `.venv/Scripts/python -m pytest backend/tests -q`; expect the new workflow assertions to fail because the endpoints are missing.
-- [ ] Implement the contracts using database transactions and explicit blind response projection. Seed once, retain case/rubric hashes, scope session credentials, validate Origin and Host, and cap evidence/form input. Empty reports return null rates. Keep configuration identity out of reviewer payloads.
-- [ ] Run the backend suite; expect all tests passing. Commit as `feat: add persistent blind review API`.
+- [x] Write `test_workflow.py` against a minimally routable app. Tests assert: unauthenticated requests fail; reviewer cannot access owner endpoints; ten blind stable assignments exist; invalid evidence and incomplete ratings fail without persistence; a valid review survives app restart; duplicate submission returns the same review and total remains one; modified duplicate request conflicts; drafts survive refresh; pending finalization conflicts; explicit abandonment finalizes; finalized assignments cannot submit; report denominator is the submitted count and insufficient/ties do not become wins; exports contain actual evidence and fixture provenance. Use literal expected counts and an emoji case for code-point offsets.
+- [x] Run `.venv/Scripts/python -m pytest backend/tests -q`; expect the new workflow assertions to fail because the endpoints are missing.
+- [x] Implement the contracts using database transactions and explicit blind response projection. Seed once, retain case/rubric hashes, scope session credentials, validate Origin and Host, and cap evidence/form input. Empty reports return null rates. Keep configuration identity out of reviewer payloads.
+- [x] Run the backend suite; expect all tests passing. Commit as `feat: add persistent blind review API`.
 
 ### Task 2: Review workbench and report UI
 
@@ -59,10 +59,10 @@
 
 **Interfaces:** Consume task 1 endpoints through `api<T>(path, init?)`. `Review` accepts an assignment, submits 1–5/NA ratings, overall choice, typed evidence, and rationale; quote selection converts UTF-16 to Unicode code-point indices. `Report` consumes backend counts rather than recalculating statistics. Owner sessions can obtain a review link, then switch role; login restores the role determined by the backend.
 
-- [ ] Write browser tests that log in with a test owner key, obtain the separate reviewer key, enter review mode, submit a tie with evidence, reload, and verify saved status. A second test submits invalid/empty evidence, corrects the form, then succeeds without losing prior input. A third verifies review authorization and identity hiding.
-- [ ] Run the browser tests against a minimal React root and test backend; expect missing-flow assertions to fail.
-- [ ] Implement a polished responsive workbench: navy sidebar, off-white canvas, teal accent, experiment status, review queue, two response cards, anchored rubric guidance, evidence editor, autosaved drafts, submission feedback, and accessible labels/focus. Clearly label all demo responses as authored sample data. Do not add decorative charts or fabricated metrics.
-- [ ] Run `npm run build` and `npm run test:e2e`; expect typecheck/build and the real browser flow to pass. Commit as `feat: build blind review workbench`.
+- [x] Write browser tests that log in with a test owner key, obtain the separate reviewer key, enter review mode, submit a tie with evidence, reload, and verify saved status. A second test submits invalid/empty evidence, corrects the form, then succeeds without losing prior input. A third verifies review authorization and identity hiding.
+- [x] Run the browser tests against a minimal React root and test backend; expect missing-flow assertions to fail.
+- [x] Implement a polished responsive workbench: navy sidebar, off-white canvas, teal accent, experiment status, review queue, two response cards, anchored rubric guidance, evidence editor, autosaved drafts, submission feedback, and accessible labels/focus. Clearly label all demo responses as authored sample data. Do not add decorative charts or fabricated metrics.
+- [x] Run `npm run build` and `npm run test:e2e`; expect typecheck/build and the real browser flow to pass. Commit as `feat: build blind review workbench`.
 
 ### Task 3: Delivery and independent review
 
@@ -70,7 +70,7 @@
 
 **Interfaces:** `python -m evalforge` runs a loopback server on port 8000 and prints the local owner key once on startup; environment variables customize data directory and owner key. Production mode serves the built frontend; development Vite proxies `/api`.
 
-- [ ] Document exact Windows setup, build, run and test commands, owner/reviewer key use, fixture provenance, and the limits of this milestone. Add an offline CI workflow for backend tests, frontend build and browser flow.
+- [x] Document exact Windows setup, build, run and test commands, owner/reviewer key use, fixture provenance, and the limits of this milestone. Add an offline CI workflow for backend tests, frontend build and browser flow.
 - [ ] Run all backend tests, frontend build and browser tests, then manually inspect desktop and narrow layouts using the supported browser tools. Confirm a fresh local start and persistent review storage.
 - [ ] Commit the verified delivery, update progress and plan checkboxes, and dispatch one fresh whole-branch reviewer. Fix material findings with regression tests and a passing suite. Keep the branch pushed, with no deployment until the first version's later milestones are complete.
 
