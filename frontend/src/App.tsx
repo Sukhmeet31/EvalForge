@@ -45,17 +45,23 @@ export default function App() {
   const [abandon, setAbandon] = useState(false);
   const [copied, setCopied] = useState(false);
   const reviewRef = useRef<ReviewHandle>(null);
+  const bootstrap = useRef<Promise<{ role: Role }> | null>(null);
 
   useEffect(() => {
     let active = true;
-    const hashKey = location.hash.startsWith("#review=")
-      ? decodeURIComponent(location.hash.slice(8))
-      : null;
-    if (hashKey) history.replaceState(null, "", location.pathname);
-    const load = hashKey
-      ? api<{ role: Role }>("/session", json("POST", { key: hashKey }))
-      : api<{ role: Role }>("/session");
-    void load
+    // Reuse the same authentication result when StrictMode replays effects.
+    if (!bootstrap.current) {
+      bootstrap.current = (async () => {
+        const hashKey = location.hash.startsWith("#review=")
+          ? decodeURIComponent(location.hash.slice(8))
+          : null;
+        if (hashKey) history.replaceState(null, "", location.pathname);
+        return hashKey
+          ? api<{ role: Role }>("/session", json("POST", { key: hashKey }))
+          : api<{ role: Role }>("/session");
+      })();
+    }
+    void bootstrap.current
       .then((data) => {
         if (active) setRole(data.role);
       })

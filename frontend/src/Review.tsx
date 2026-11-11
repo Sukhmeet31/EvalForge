@@ -40,15 +40,117 @@ const blank = (): ReviewForm => ({
   request_id: crypto.randomUUID(),
 });
 
+function restoreForm(value: unknown): { form: ReviewForm; recovered: boolean } {
+  const form = blank();
+  let recovered = false;
+  const record = (input: unknown): input is Record<string, unknown> =>
+    typeof input === "object" && input !== null && !Array.isArray(input);
+  if (value == null) return { form, recovered };
+  if (!record(value)) return { form, recovered: true };
+  if (value.outcome !== undefined) {
+    if (
+      ["A", "B", "tie", "insufficient_evidence", ""].includes(
+        value.outcome as string,
+      )
+    )
+      form.outcome = value.outcome as ReviewForm["outcome"];
+    else recovered = true;
+  }
+  if (value.rationale !== undefined) {
+    if (typeof value.rationale === "string" && value.rationale.length <= 5000)
+      form.rationale = value.rationale;
+    else recovered = true;
+  }
+  if (
+    typeof value.request_id === "string" &&
+    value.request_id.length >= 8 &&
+    value.request_id.length <= 100
+  )
+    form.request_id = value.request_id;
+  if (value.ratings !== undefined) {
+    if (!record(value.ratings)) recovered = true;
+    else
+      for (const side of ["A", "B"] as Side[]) {
+        const ratings = value.ratings[side];
+        if (ratings === undefined) continue;
+        if (!record(ratings)) {
+          recovered = true;
+          continue;
+        }
+        for (const dimension of dimensions) {
+          const score = ratings[dimension];
+          if (score === undefined) continue;
+          if (
+            score === null ||
+            score === "" ||
+            (typeof score === "number" &&
+              Number.isInteger(score) &&
+              score >= 1 &&
+              score <= 5)
+          )
+            form.ratings[side][dimension] = score;
+          else recovered = true;
+        }
+      }
+  }
+  if (value.evidence !== undefined) {
+    if (!Array.isArray(value.evidence)) recovered = true;
+    else
+      for (const item of value.evidence) {
+        if (
+          !record(item) ||
+          !["A", "B"].includes(item.side as string) ||
+          typeof item.note !== "string" ||
+          !item.note.trim() ||
+          item.note.length > 5000 ||
+          form.evidence.length >= 20
+        ) {
+          recovered = true;
+          continue;
+        }
+        if (item.kind === "omission") {
+          form.evidence.push({
+            side: item.side as Side,
+            kind: "omission",
+            note: item.note,
+          });
+        } else if (
+          item.kind === "passage" &&
+          typeof item.quote === "string" &&
+          item.quote.length > 0 &&
+          item.quote.length <= 10000 &&
+          typeof item.start === "number" &&
+          Number.isInteger(item.start) &&
+          item.start >= 0 &&
+          typeof item.end === "number" &&
+          Number.isInteger(item.end) &&
+          item.end > item.start
+        ) {
+          form.evidence.push({
+            side: item.side as Side,
+            kind: "passage",
+            note: item.note,
+            quote: item.quote,
+            start: item.start,
+            end: item.end,
+          });
+        } else recovered = true;
+      }
+  }
+  return { form, recovered };
+}
+
 export const Review = forwardRef<
   ReviewHandle,
   { item: Assignment; onSubmitted: () => Promise<void> }
 >(({ item, onSubmitted }, ref) => {
-  const [form, setForm] = useState<ReviewForm>(() => ({
-    ...blank(),
-    ...(item.review || item.draft || {}),
-  }));
-  const [error, setError] = useState("");
+  const [restored] = useState(() => restoreForm(item.review || item.draft));
+  const [form, setForm] = useState<ReviewForm>(restored.form);
+  const [error, setError] = useState(
+    restored.recovered
+      ? "Some saved draft fields could not be restored. Review the form before submitting."
+      : "",
+  );
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState("All changes saved");
   const [side, setSide] = useState<Side>("A");

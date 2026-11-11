@@ -80,7 +80,7 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
 
     @app.put('/api/assignments/{assignment_id}/draft', dependencies=[reviewer])
     def draft(assignment_id: str, body: Draft):
-        return service.save_draft(engine, assignment_id, body.data)
+        return service.save_draft(engine, assignment_id, body.data.model_dump(exclude_unset=True))
 
     @app.post('/api/assignments/{assignment_id}/submit', dependencies=[reviewer])
     def submit(assignment_id: str, body: Submission):

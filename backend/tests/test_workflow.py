@@ -125,6 +125,17 @@ def test_partial_draft_survives_reload(reviewer):
     assert reviewer.get(f"/api/assignments/{item['id']}").json()['draft'] == draft
 
 
+def test_partial_ratings_draft_is_accepted_but_malformed_shapes_are_rejected(reviewer):
+    item = assignment(reviewer)
+    endpoint = f"/api/assignments/{item['id']}/draft"
+    partial = {'ratings': {'A': {'correctness': 3}}}
+    assert reviewer.put(endpoint, json={'data': partial}).status_code == 200
+    assert reviewer.get(f"/api/assignments/{item['id']}").json()['draft'] == partial
+    for malformed in [{'ratings': None}, {'ratings': {'A': 'invalid'}}, {'ratings': {'A': {'correctness': 99}}}, {'evidence': None}, {'rationale': 42}, {'unknown_field': 'unexpected'}]:
+        assert reviewer.put(endpoint, json={'data': malformed}).status_code == 422
+    assert reviewer.get(f"/api/assignments/{item['id']}").json()['draft'] == partial
+
+
 def test_unicode_codepoint_evidence_and_omissions(reviewer):
     items = reviewer.get('/api/assignments').json()['items']
     unicode_item = next(item for item in items if item['category'] == 'Text handling')

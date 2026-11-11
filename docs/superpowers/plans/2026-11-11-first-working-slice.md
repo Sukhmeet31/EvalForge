@@ -4,7 +4,7 @@
 
 **Goal:** Deliver a runnable local application with 10 original cases, two labeled fixture configurations, blind reviews, durable evidence, and an owner report.
 
-**Architecture:** FastAPI serves a React build and a versioned JSON API. SQLAlchemy stores the demo experiment, stable randomized assignments, draft/submitted reviews, and revisions in SQLite. Owner and reviewer capabilities are distinct; review payloads omit identity and owner reports reveal configuration results only after explicit finalization.
+**Architecture:** FastAPI serves a React build and a JSON API. SQLAlchemy stores the demo experiment, stable randomized assignments, and draft/submitted reviews in SQLite. Owner and reviewer capabilities are distinct; review payloads omit identity and owner reports reveal configuration results only after explicit finalization. Review revisions are reserved for a later milestone.
 
 **Tech Stack:** Python 3.13, FastAPI, SQLAlchemy, Pydantic, pytest, React, TypeScript, Vite, Playwright.
 
@@ -71,8 +71,8 @@
 **Interfaces:** `python -m evalforge` runs a loopback server on port 8000 and prints the local owner key once on startup; environment variables customize data directory and owner key. Production mode serves the built frontend; development Vite proxies `/api`.
 
 - [x] Document exact Windows setup, build, run and test commands, owner/reviewer key use, fixture provenance, and the limits of this milestone. Add an offline CI workflow for backend tests, frontend build and browser flow.
-- [ ] Run all backend tests, frontend build and browser tests, then manually inspect desktop and narrow layouts using the supported browser tools. Confirm a fresh local start and persistent review storage.
-- [ ] Commit the verified delivery, update progress and plan checkboxes, and dispatch one fresh whole-branch reviewer. Fix material findings with regression tests and a passing suite. Keep the branch pushed, with no deployment until the first version's later milestones are complete.
+- [x] Run all backend tests, frontend build and browser tests, then manually inspect desktop and narrow layouts using the supported browser tools. Confirm a fresh local start and persistent review storage.
+- [x] Commit the verified delivery, update progress and plan checkboxes, and dispatch one fresh whole-branch reviewer. Fix material findings with regression tests and a passing suite. Keep the branch pushed, with no deployment until the first version's later milestones are complete.
 
 ## Execution decision
 

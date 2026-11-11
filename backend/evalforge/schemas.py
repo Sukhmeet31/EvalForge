@@ -55,8 +55,32 @@ class Submission(StrictModel):
     request_id: str = Field(min_length=8, max_length=100)
 
 
+DraftScore = Score | Literal['']
+
+
+class DraftRatings(StrictModel):
+    correctness: DraftScore = ''
+    instruction_following: DraftScore = ''
+    clarity: DraftScore = ''
+    helpfulness: DraftScore = ''
+    tone: DraftScore = ''
+
+
+class DraftPairRatings(StrictModel):
+    A: DraftRatings = Field(default_factory=DraftRatings)
+    B: DraftRatings = Field(default_factory=DraftRatings)
+
+
+class DraftData(StrictModel):
+    outcome: Literal['A', 'B', 'tie', 'insufficient_evidence', ''] = ''
+    ratings: DraftPairRatings = Field(default_factory=DraftPairRatings)
+    evidence: list[Evidence] = Field(default_factory=list, max_length=20)
+    rationale: str = Field(default='', max_length=5000)
+    request_id: str | None = Field(default=None, min_length=8, max_length=100)
+
+
 class Draft(StrictModel):
-    data: dict = Field(default_factory=dict)
+    data: DraftData = Field(default_factory=DraftData)
 
 
 class Finalize(StrictModel):
