@@ -6,16 +6,18 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import service
+from . import catalog, runs, service
 from .database import open_database
 from .schemas import Draft, Finalize, Login, Submission
 from .security import Sessions
 from .seed import seed_database
+from .run_schemas import CatalogCreate, ExperimentCreate
 
 
 def create_app(database_url: str, owner_key: str) -> FastAPI:
     engine = open_database(database_url)
     seed_database(engine)
+    catalog.seed_catalog(engine)
     sessions = Sessions(owner_key, service.workspace(engine)['reviewer_key'])
 
     @asynccontextmanager
@@ -45,7 +47,27 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
 
     @app.get('/api/health')
     def health():
-        return {'status': 'ok', 'milestone': 1}
+        return {'status': 'ok', 'milestone': 2}
+
+    @app.get('/api/catalog', dependencies=[owner])
+    def catalog_list():
+        return catalog.listing(engine)
+
+    @app.post('/api/catalog', dependencies=[owner])
+    def catalog_publish(body: CatalogCreate):
+        return catalog.publish(engine, body)
+
+    @app.get('/api/experiments', dependencies=[owner])
+    def experiments_list():
+        return runs.list_experiments(engine)
+
+    @app.post('/api/experiments', dependencies=[owner])
+    def experiment_create(body: ExperimentCreate):
+        return runs.create_experiment(engine, body)
+
+    @app.get('/api/experiments/{experiment_id}', dependencies=[owner])
+    def experiment_detail(experiment_id: str):
+        return runs.get_experiment(engine, experiment_id)
 
     @app.post('/api/session')
     def login(body: Login, response: Response, request: Request):

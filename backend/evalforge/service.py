@@ -9,12 +9,15 @@ from .schemas import DIMENSIONS, Submission
 from .seed import digest, now
 
 
-def experiment(connection):
-    return connection.execute(select(experiments.c.data)).scalar_one()
+def experiment(connection, experiment_id='pilot-01'):
+    data = connection.execute(select(experiments.c.data).where(experiments.c.id == experiment_id)).scalar_one_or_none()
+    if data is None:
+        raise HTTPException(404, 'Experiment not found.')
+    return data
 
 
-def rows(connection):
-    return connection.execute(select(assignments).order_by(assignments.c.ordinal)).mappings().all()
+def rows(connection, experiment_id='pilot-01'):
+    return connection.execute(select(assignments).where(assignments.c.experiment_id == experiment_id).order_by(assignments.c.ordinal)).mappings().all()
 
 
 def row(connection, assignment_id):
