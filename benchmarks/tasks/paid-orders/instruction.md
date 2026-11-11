@@ -1,0 +1,1 @@
+Read `/workspace/orders.json`. Write `/workspace/summary.json` containing exactly `currency` (USD), `paid_total_cents` (the integer sum of amounts whose status is paid), and `paid_order_ids` (each paid order ID exactly once, in any order). Exclude pending and refunded orders. Do not modify the input file. Use integer cents; do not round through floating-point currency values.

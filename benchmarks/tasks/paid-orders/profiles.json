@@ -1,0 +1,5 @@
+{
+  "reference": [{"type":"terminal","command":"python -c \"import json; from pathlib import Path; rows=json.loads(Path('orders.json').read_text()); paid=[r for r in rows if r['status']=='paid']; Path('summary.json').write_text(json.dumps(dict(currency='USD',paid_total_cents=sum(r['amount_cents'] for r in paid),paid_order_ids=[r['id'] for r in paid])))\""}],
+  "alternative": [{"type":"terminal","command":"python -c \"import json; rows=json.load(open('orders.json')); total=0; ids=[]; exec('for row in reversed(rows):\\n if row[\\\"status\\\"] == \\\"paid\\\":\\n  total += row[\\\"amount_cents\\\"]; ids.append(row[\\\"id\\\"])'); json.dump({'paid_order_ids':ids,'currency':'USD','paid_total_cents':total},open('summary.json','w'),indent=2)\""}],
+  "incorrect": [{"type":"terminal","command":"python -c \"import json; rows=[r for r in json.load(open('orders.json')) if r['status']!='refunded']; json.dump(dict(currency='USD',paid_total_cents=sum(r['amount_cents'] for r in rows),paid_order_ids=[r['id'] for r in rows]),open('summary.json','w'))\""}]
+}

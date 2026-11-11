@@ -1,0 +1,1 @@
+In the bundled Contacts application at `http://127.0.0.1:8000`, create one active contact named Asha Rao with email `asha@example.test` and team Research. Preserve the existing Mira Chen contact. Finish only after saving the new contact. Use the browser controls; a written completion claim does not save a record.

@@ -1,0 +1,5 @@
+{
+  "reference": [{"type":"navigate","url":"http://127.0.0.1:8000/"},{"type":"fill","label":"Name","value":"Asha Rao"},{"type":"fill","label":"Email","value":"asha@example.test"},{"type":"fill","label":"Team","value":"Research"},{"type":"click","label":"Save contact"},{"type":"observe"}],
+  "alternative": [{"type":"navigate","url":"http://127.0.0.1:8000/"},{"type":"fill","label":"Team","value":"Research"},{"type":"fill","label":"Email","value":"asha@example.test"},{"type":"fill","label":"Name","value":"Asha Rao"},{"type":"click","label":"Save contact"},{"type":"navigate","url":"http://127.0.0.1:8000/"}],
+  "incorrect": [{"type":"navigate","url":"http://127.0.0.1:8000/"},{"type":"fill","label":"Name","value":"Asha Rao"},{"type":"fill","label":"Email","value":"asha@wrong.test"},{"type":"fill","label":"Team","value":"Research"},{"type":"click","label":"Save contact"}]
+}
