@@ -2,7 +2,7 @@
 
 ## Current stage
 
-Milestone 2 implemented and independently reviewed, with final local verification on 12 November 2026. All material review findings are fixed. The complete first release is still in development.
+Milestone 3 adds isolated terminal and browser runs. The public fixture demo was published on 28 November 2026 and verified from a fresh browser session on desktop and mobile. The complete v0.1 release is still in development. [Open the demo](https://evalforge-workbench.tigersheroff6.chatgpt.site/)
 
 ## Confirmed decisions
 
@@ -61,8 +61,16 @@ The local owner workspace and a public fixture demonstration remain the v0.1 del
 
 The independent reviewer reported three Important findings and no Critical or Minor findings. One fix pass addressed all three with regression tests; no findings were deferred. The feature branch is `codex/reproducible-model-runs`, based on the verified first slice. Keep the managed worktree for the next milestone; integration and public deployment remain pending.
 
+## Milestone 3
+
+- Added six terminal and four browser packages with reference, alternative, and plausible incorrect profiles, backed by final-state verifiers.
+- Added a pinned Harbor runner, offline Docker environments, an owner task history, observable traces, hash-checked artifact downloads, and portable evidence imports.
+- Validated all 30 profile outcomes in Linux CI. Additional checks cover persistence, cancellation, process and output limits, and infrastructure failures. CI retains machine-readable evidence.
+- Reviewed the branch independently and addressed malformed actions, stale runtime source, evidence limits, Docker lease recovery, and usage capture on failed model actions. Runtime source and the selected container image are recorded. Rebuild the prepared images after runtime code changes.
+- The workbench runs on Windows and Linux. Task execution requires Linux with Docker. The public demo runs in the browser using authored fixtures, and practice reviews are session-local. Local Ollama configuration is supported. No live model task run was performed.
+
 ## Next
 
 1. Validate a real installed local Ollama model when available; do not mistake offline fixture verification for a live study.
-2. Add isolated execution and original verified terminal/browser tasks.
-3. Expand to the approved release target, validate it, and publish.
+2. Complete the 50-case dataset, reviewer/grader analysis, and review revisions.
+3. Validate and tag the full v0.1 release.

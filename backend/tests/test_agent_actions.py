@@ -24,6 +24,7 @@ def test_valid_actions_keep_their_meaning(action, family):
     ({'type': 'navigate', 'url': 'http://127.0.0.1:11434/'}, 'browser'),
     ({'type': 'click', 'label': 'Save', 'javascript': '1'}, 'browser'),
     ({'type': 'terminal', 'command': 'x' * 8193}, 'terminal'),
+    ({'type': []}, 'terminal'),
 ])
 def test_actions_cannot_cross_tool_or_target_boundaries(action, family):
     with pytest.raises(ValueError):
