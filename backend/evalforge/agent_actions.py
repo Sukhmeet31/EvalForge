@@ -12,7 +12,7 @@ def validate_action(action, family):
     fields = {'finish': set(), 'observe': set(), 'terminal': {'command'}, 'navigate': {'url'},
               'click': {'label'}, 'fill': {'label', 'value'}}
     allowed = {'finish', 'terminal'} if family == 'terminal' else {'finish', 'observe', 'navigate', 'click', 'fill'}
-    if kind not in allowed or set(action) != fields.get(kind, set()) | {'type'}:
+    if not isinstance(kind, str) or kind not in allowed or set(action) != fields[kind] | {'type'}:
         raise ValueError('Unsupported action or fields.')
     for key in fields[kind]:
         limit = 8192 if key == 'command' else 2000 if key in {'value', 'url'} else 160

@@ -142,7 +142,11 @@ print(json.dumps(checks))
     with diagnostic_profile([{'type': 'terminal', 'command': "python - <<'PY'\n" + script + '\nPY'}, *tasks.profiles('paid-orders')['reference']]):
         result = agent_runner.execute_attempt(claim('paid-orders', 'incorrect'), tmp_path, lambda: False)
     assert result['status'] == 'succeeded', result
-    assert all(json.loads(result['trace'][0]['observation']['text']).values())
+    observation = result['trace'][0]['observation']
+    assert observation['exit_code'] == 0, observation
+    assert observation['text'].startswith('{'), observation
+    checks = json.loads(observation['text'])
+    assert all(checks.values()), checks
 
 
 def test_real_cancellation_removes_only_owned_attempt_container(tmp_path):
