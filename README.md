@@ -114,15 +114,34 @@ After execution closes, **Export run record** saves schema `evalforge-conversati
 
 Imports are inert archives and never queue execution. An imported open collection is closed locally, with pending reviews preserved as abandoned drafts; revealed mappings cannot become blind again. Imported provenance is a source claim, not independently verified local execution. Import is limited to 32 MiB. This format contains no binary artifacts or sandbox image backup. The original pilot keeps its legacy export; only model-experiment exports use this import format.
 
-## Planned next
+## Isolated task runs
 
-The approved v0.1 target remains **50 conversation cases, 10 terminal/browser tasks, and two configurable model variants**. Later milestones add an isolated agent-task worker, tested Harbor packages, controlled browser tasks, reviewer/grader analysis, review revisions, and publication. Immutable conversation inputs, the local Ollama adapter, and conversation evidence import are implemented.
+Open **Task runs** to compare two configurations across six terminal tasks and four tasks on the bundled Contacts app. Start with the reference and plausible incorrect scripted profiles. The scored result comes from the saved outcome and verifier checks. Each attempt keeps its actions, observations, runtime information, and available artifacts.
 
-This milestone can make explicitly enabled local Ollama calls, but none have been performed for a real validation study. It has no agent executor, PostgreSQL support, hosted accounts, public execution, or deployed website. The owner API is not intended for public-network exposure.
+Run the local API and worker on the same Linux machine with Docker and Compose. Use the same data directory for both processes.
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements-agent.lock
+.venv/bin/python -m pip install --no-deps -e .
+.venv/bin/python -m evalforge.agent_runner --prepare
+.venv/bin/python -m evalforge.agent_worker --drain
+```
+
+Each attempt runs with no external network, a read-only root filesystem, 1 CPU, 2 GiB memory and 256 PIDs. The worker only accepts repository task packages. Windows supports the workbench. Execution requires Linux. Add `--allow-live` for explicitly confirmed runs using an installed local Ollama model. Live Ollama task execution has yet to be validated.
+
+Run `EVALFORGE_SANDBOX_TESTS=1 .venv/bin/python -m pytest tests/sandbox` after preparing the images to reproduce the Linux container checks. GitHub Actions retains validation evidence for each matrix run. Portable task evidence imports as an inert archive with artifact metadata.
+
+## Public demo
+
+The demo build uses the authored pilot cases and task catalog. Visitors can complete a practice review in memory. The static build has no owner API or task execution controls. Build it with `npx vite build --mode demo --outDir ../demo-dist`.
+
+The 50-case dataset, reviewer/grader analysis, and review revisions remain part of the v0.1 plan.
 
 - [Approved design and analysis](docs/superpowers/specs/2026-11-11-evalforge-design.md)
 - [Milestone implementation plan](docs/superpowers/plans/2026-11-11-first-working-slice.md)
 - [Reproducible model runs plan](docs/superpowers/plans/2026-11-11-reproducible-model-runs.md)
+- [Isolated task runs plan](docs/superpowers/plans/2026-11-12-isolated-agent-tasks.md)
 - [Progress and decisions](docs/PROGRESS.md)
 
 Third-party UI/font license texts are included in `frontend/public/licenses/` and copied into the frontend build.

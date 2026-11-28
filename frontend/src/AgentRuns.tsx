@@ -149,6 +149,7 @@ export function AgentRuns() {
         json("POST", { ...body, request_id: creation.current.id }),
       ),
     );
+    creation.current = { fingerprint: "", id: "" };
     await refresh();
   }
   async function mutate(path: string) {

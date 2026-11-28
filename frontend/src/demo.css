@@ -1,0 +1,12 @@
+.demo-shell { max-width: 1060px; margin: auto; padding: 28px clamp(16px, 5vw, 52px) 60px; }
+.demo-header, .demo-header strong { display: flex; align-items: center; gap: 10px; }
+.demo-header { justify-content: space-between; padding-bottom: 24px; border-bottom: 1px solid var(--border); margin-bottom: 32px; }
+.demo-shell > .run-actions { margin: 20px 0; }
+.demo-panel { display: grid; gap: 18px; }
+section.demo-panel { padding: clamp(18px, 4vw, 32px); }
+.demo-panel label { display: grid; gap: 8px; font-weight: 650; }
+.demo-panel select, .demo-panel textarea { padding: 10px; max-width: 100%; border: 1px solid var(--border); border-radius: 6px; font: inherit; }
+.demo-panel p { line-height: 1.65; white-space: pre-line; margin: 6px 0; }
+.demo-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.demo-comparison article { background: #f2f7f6; border-radius: 8px; padding: 18px; }
+@media (max-width: 620px) { .demo-comparison { grid-template-columns: 1fr; } }
