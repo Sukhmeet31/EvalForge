@@ -1,5 +1,6 @@
 """Strict, inert agent evidence bundles. Binary contents are never imported."""
 from copy import deepcopy
+import json
 from typing import Annotated, Literal
 
 from fastapi import HTTPException
@@ -8,6 +9,7 @@ from sqlalchemy import select
 
 from . import agent_actions, agent_runs
 from .agent_schemas import AgentConfiguration, AgentLimits
+from .agent_runner import ARTIFACTS
 from .database import agent_runs as studies, agent_trials, transaction
 from .run_schemas import Identifier, Label, StrictModel
 from .seed import digest
@@ -34,6 +36,7 @@ class TaskSnapshot(StrictModel):
     manifest: list[PackageFile] = Field(min_length=1, max_length=100)
     provenance: Label
     harness_version: Label
+    runtime_hash: Hash | None = None
     hash: Hash
 
 
@@ -168,6 +171,7 @@ def validate(body):
     limits = bundle.run.snapshot.limits
     require(len(bundle.trials) <= limits.max_attempts, 'Attempt budget exceeded.')
     by_id = {t.id: t for t in bundle.trials}
+    raw_by_id = {t['id']: t for t in body['trials']}
     require(len(by_id) == len(bundle.trials), 'Duplicate attempts.')
     slots = set()
     for trial in bundle.trials:
@@ -184,6 +188,8 @@ def validate(body):
         if verification:
             require(not trial.data.cancel_requested and verification.version == task_map[trial.task_id].verifier_version and verification.passed == all(verification.checks.values()), 'Invalid verifier result.')
         require(len(trial.data.trace) <= limits.max_steps, 'Action budget exceeded.')
+        raw_trace = raw_by_id[trial.id]['data']['trace']
+        require(len(json.dumps(raw_trace).encode()) <= 1024 * 1024, 'Trace size exceeded.')
         for index, step in enumerate(trial.data.trace):
             require(step.step == index + 1, 'Invalid trajectory ordering.')
             agent_actions.validate_action(step.action, task_map[trial.task_id].family)
@@ -192,6 +198,9 @@ def validate(body):
             require(usage.total_tokens == usage.input_tokens + usage.output_tokens, 'Invalid usage totals.')
         names = [a.name for a in trial.data.artifacts]
         require(len(names) == len(set(names)) and set(names) <= set(task_map[trial.task_id].artifacts), 'Invalid artifacts.')
+        for artifact in trial.data.artifacts:
+            media = 'image/png' if artifact.name == 'final.png' else 'application/json'
+            require(artifact.size <= ARTIFACTS[artifact.name] and artifact.media_type == media, 'Invalid artifact metadata.')
     scheduled = len(task_map) * 2 * bundle.run.snapshot.repetitions
     require(len({slot[:3] for slot in slots}) == scheduled, 'Missing scheduled attempt slots.')
     return bundle

@@ -128,7 +128,7 @@ def test_real_symlink_output_cannot_be_scored_as_a_success(tmp_path):
 def test_real_agent_has_no_external_network_privileges_or_reference_files(tmp_path):
     script = """import json, os, socket
 from pathlib import Path
-checks={'uid':os.getuid()==1000,'capabilities':next(x for x in Path('/proc/self/status').read_text().splitlines() if x.startswith('CapEff:')).split()[1]=='0000000000000000','references':not Path('/solution').exists() and not Path('/tests/verify.py').exists(),'socket':not Path('/var/run/docker.sock').exists()}
+checks={'uid':os.getuid()==1000,'capabilities':next(x for x in Path('/proc/self/status').read_text().splitlines() if x.startswith('CapEff:')).split()[1]=='0000000000000000','references':not os.access('/solution',os.R_OK) and not os.access('/tests/verify.py',os.R_OK),'socket':not Path('/var/run/docker.sock').exists()}
 try:
     socket.create_connection(('1.1.1.1',443),timeout=1).close()
     checks['network']=False

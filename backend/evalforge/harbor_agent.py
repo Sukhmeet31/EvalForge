@@ -84,7 +84,7 @@ class EvalForgeAgent(BaseAgent):
                     break
                 action = actions[index]
             else:
-                request = {'config': config, 'case': {'prompt': agent_actions.model_prompt(task, self.trace), 'context': []},
+                request = {'config': config, 'case': {'prompt': agent_actions.model_prompt(task, self.trace), 'context': ''},
                            'timeout_seconds': limits['tool_timeout_seconds']}
                 result = await asyncio.to_thread(execute_bounded, request)
                 if result.status != 'succeeded':
@@ -92,25 +92,30 @@ class EvalForgeAgent(BaseAgent):
                 if result.usage:
                     input_tokens += result.usage['input_tokens']
                     output_tokens += result.usage['output_tokens']
+                    if all_usage:
+                        (self.logs_dir / 'usage.json').write_text(json.dumps({'input_tokens': input_tokens, 'output_tokens': output_tokens, 'total_tokens': input_tokens + output_tokens}))
                 else:
                     all_usage = False
                 try:
                     action = json.loads(result.output)
                 except ValueError:
-                    self.abort('invalid_action_json')
+                    self.abort('invalid_action_json', possible=True)
             try:
                 agent_actions.validate_action(action, task['family'])
             except ValueError:
-                self.abort('invalid_action')
+                self.abort('invalid_action', possible=not scripted)
             if action['type'] == 'finish':
                 break
             started = time.monotonic()
             observed = await self.perform(environment, action)
-            agent_actions.append_trace(self.trace, action, {**observed, 'elapsed_ms': round((time.monotonic() - started) * 1000, 3)}, limits['max_steps'])
+            try:
+                agent_actions.append_trace(self.trace, action, {**observed, 'elapsed_ms': round((time.monotonic() - started) * 1000, 3)}, limits['max_steps'])
+            except ValueError:
+                self.abort('trace_budget_exhausted', possible=not scripted)
             self.save_trace()
         else:
             if not scripted or len(actions) > limits['max_steps']:
-                self.abort('action_budget_exhausted')
+                self.abort('action_budget_exhausted', possible=not scripted)
         if not scripted and all_usage:
             context.n_input_tokens, context.n_output_tokens = input_tokens, output_tokens
         context.metadata = {'provenance': 'scripted' if scripted else 'local_ollama', 'harness_version': self.version()}

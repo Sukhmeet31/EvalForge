@@ -50,6 +50,9 @@ async def run(root):
     if result.agent_result and result.agent_result.n_input_tokens is not None and result.agent_result.n_output_tokens is not None:
         record['usage'] = {'input_tokens': result.agent_result.n_input_tokens, 'output_tokens': result.agent_result.n_output_tokens,
                            'total_tokens': result.agent_result.n_input_tokens + result.agent_result.n_output_tokens}
+    elif (result_dir / 'agent' / 'usage.json').is_file():
+        record['usage'] = json.loads((result_dir / 'agent' / 'usage.json').read_text())
+        record['possibly_incurred_usage'] = True
     (root / 'result.json').write_text(json.dumps(record), encoding='utf-8')
 
 

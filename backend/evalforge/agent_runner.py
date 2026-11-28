@@ -35,8 +35,12 @@ def capabilities():
         if result.stdout.strip() != 'linux':
             raise ValueError()
         subprocess.run(['docker', 'compose', 'version'], capture_output=True, timeout=5, check=True)
+        runtime_hash = tasks.runtime_hash()
         for image in ('evalforge-terminal:1', 'evalforge-browser:1'):
-            subprocess.run(['docker', 'image', 'inspect', image], capture_output=True, timeout=5, check=True)
+            inspected = subprocess.run(['docker', 'image', 'inspect', '--format', '{{ index .Config.Labels "evalforge.runtime" }}', image],
+                                       capture_output=True, text=True, timeout=5, check=True)
+            if inspected.stdout.strip() != runtime_hash:
+                raise ValueError()
     except (OSError, subprocess.SubprocessError, ValueError):
         return {**info, 'code': 'docker_setup_required', 'message': 'Start Docker with Compose and prepare the EvalForge runtime images; no task was executed.'}
     return {**info, 'available': True, 'code': 'ready', 'message': 'Linux Docker worker prerequisites are available. Live-model validation is separate.'}
@@ -188,7 +192,9 @@ def main():
                     (context / source.name).write_text(source.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
             (context / 'agent_actions.py').write_text(Path(__file__).with_name('agent_actions.py').read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
             for family in ('terminal', 'browser'):
-                subprocess.run(['docker', 'build', '-t', f'evalforge-{family}:1', '-f', str(context / f'{family}.Dockerfile'), str(context)], check=True, timeout=900)
+                subprocess.run(['docker', 'build', '--label', 'evalforge.runtime=' + tasks.runtime_hash(),
+                                '-t', f'evalforge-{family}:1', '-f', str(context / f'{family}.Dockerfile'),
+                                str(context)], check=True, timeout=900)
     print(json.dumps(capabilities(), indent=2))
 
 

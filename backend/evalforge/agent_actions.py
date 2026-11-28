@@ -3,6 +3,7 @@ import json
 from urllib.parse import urlsplit
 
 TARGET_ORIGIN = 'http://127.0.0.1:8000'
+TRACE_BYTES = 192 * 1024
 
 
 def validate_action(action, family):
@@ -32,7 +33,7 @@ def observation(text, exit_code):
 
 def append_trace(trace, action, result, max_steps):
     entry = {'step': len(trace) + 1, 'action': action, 'observation': result}
-    if len(trace) >= max_steps or len(json.dumps([*trace, entry]).encode()) > 1024 * 1024:
+    if len(trace) >= max_steps or len(json.dumps([*trace, entry]).encode()) > TRACE_BYTES:
         raise ValueError('Action or trace budget exhausted.')
     trace.append(entry)
 

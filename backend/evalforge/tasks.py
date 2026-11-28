@@ -13,6 +13,17 @@ ALLOWLIST = ('paid-orders', 'validate-records', 'inventory-update', 'repair-disc
              'create-contact', 'update-contact', 'export-contacts', 'recover-validation')
 
 
+def runtime_hash() -> str:
+    runtime = Path(__file__).resolve().parents[2] / 'benchmarks' / 'runtime'
+    backend = Path(__file__).resolve().parent
+    paths = sorted(path for path in runtime.iterdir() if path.is_file())
+    paths.extend(backend / name for name in (
+        'agent_actions.py', 'agent_runner.py', 'harbor_agent.py', 'harbor_environment.py',
+        'harbor_verifier.py', 'harbor_trial.py', 'providers.py',
+    ))
+    return digest({path.name: path.read_text(encoding='utf-8') for path in paths})
+
+
 def task_path(identifier: str) -> Path:
     if identifier not in ALLOWLIST:
         raise HTTPException(404, 'Task is not in the repository allowlist.')
@@ -37,7 +48,8 @@ def get_task(identifier: str) -> dict:
                 raise HTTPException(409, 'Task package file exceeds its bound.')
             manifest.append({'path': path.relative_to(root).as_posix(), 'sha256': hashlib.sha256(content).hexdigest(), 'size': len(content)})
     snapshot = {**metadata, 'id': identifier, 'instruction': (root / 'instruction.md').read_text(encoding='utf-8'),
-                'manifest': manifest, 'provenance': 'Original EvalForge task', 'harness_version': 'evalforge-agent-1'}
+                'manifest': manifest, 'provenance': 'Original EvalForge task', 'harness_version': 'evalforge-agent-1',
+                'runtime_hash': runtime_hash()}
     return {**snapshot, 'hash': digest(snapshot)}
 
 

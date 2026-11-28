@@ -26,10 +26,10 @@ def recover_expired(engine):
 
 
 def claim_next(engine, allow_live=False):
-    recover_expired(engine)
-    worker.recover_expired(engine)
     if not agent_runner.capabilities()['available']:
         return None
+    recover_expired(engine)
+    worker.recover_expired(engine)
     inventory = providers.local_inventory() if allow_live else None
     with transaction(engine) as connection:
         if connection.execute(select(agent_trials.c.id).where(agent_trials.c.status == 'running')).first() or connection.execute(select(trials.c.id).where(trials.c.status == 'running')).first():
