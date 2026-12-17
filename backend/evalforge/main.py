@@ -47,7 +47,7 @@ class RequestSizeLimit:
         await self.app(scope, bounded_receive, send)
 
 
-def create_app(database_url: str, owner_key: str, *, public_origin: str | None = None) -> FastAPI:
+def create_app(database_url: str, owner_key: str, *, public_origin: str | None = None, temporary_storage: bool = False) -> FastAPI:
     hosts = ['localhost', '127.0.0.1', 'testserver']
     if public_origin:
         endpoint = urlsplit(public_origin)
@@ -88,7 +88,7 @@ def create_app(database_url: str, owner_key: str, *, public_origin: str | None =
         worker_process = getattr(app.state, 'fixture_worker', None)
         if worker_process is not None and worker_process.poll() is not None:
             raise HTTPException(503, 'The fixture worker stopped.')
-        return {'status': 'ok', 'milestone': 4}
+        return {'status': 'ok', 'milestone': 4, 'temporary_storage': temporary_storage}
 
     @app.get('/api/tasks', dependencies=[owner])
     def task_catalog():

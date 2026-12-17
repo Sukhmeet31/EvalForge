@@ -144,7 +144,7 @@ Choose **EvalForge 50** under **Model runs** for the five-category release datas
 
 Reviewers can revise a submitted comparison and record why it changed. Finalized scores use the latest blind revision once. Post-reveal corrections remain in the history and leave those scores unchanged. Portable conversation exports preserve revisions and grader records, and older archives can still be imported.
 
-The [Render Blueprint](render.yaml) is a paid hosting configuration for the authenticated React and FastAPI workbench. It provisions durable SQLite storage and runs the authored conversation fixture worker. The current Harbor runner requires a separate Linux Docker environment, and live model runs require Ollama. The Blueprint does not provision either runtime. Keep owner credentials in the service environment and open the generated HTTPS service URL.
+The [Render Blueprint](render.yaml) deploys the authenticated React and FastAPI workbench on the free tier with an authored conversation fixture worker. SQLite uses temporary storage. Export records before a restart or redeploy. Isolated tasks and live Ollama run in the local workspace. Keep the owner key in the Render service environment. Visitors can use the public ChatGPT Sites demo without a key.
 
 - [Approved design and analysis](docs/superpowers/specs/2026-11-11-evalforge-design.md)
 - [Milestone implementation plan](docs/superpowers/plans/2026-11-11-first-working-slice.md)

@@ -18,6 +18,7 @@ def main():
         f'sqlite:///{directory / "evalforge.db"}',
         os.environ['EVALFORGE_OWNER_KEY'],
         public_origin=os.environ['RENDER_EXTERNAL_URL'],
+        temporary_storage=os.environ.get('EVALFORGE_TEMPORARY_STORAGE') == '1',
     )
     runner = subprocess.Popen(
         [sys.executable, '-m', 'evalforge.worker'],

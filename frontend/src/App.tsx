@@ -50,8 +50,16 @@ export default function App() {
   const [finalizing, setFinalizing] = useState(false);
   const [abandon, setAbandon] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [temporaryStorage, setTemporaryStorage] = useState(false);
   const reviewRef = useRef<ReviewHandle>(null);
   const bootstrap = useRef<Promise<{ role: Role }> | null>(null);
+  const hosted = location.hostname.endsWith(".onrender.com");
+
+  useEffect(() => {
+    void api<{ temporary_storage: boolean }>("/health")
+      .then(({ temporary_storage }) => setTemporaryStorage(temporary_storage))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -335,6 +343,12 @@ export default function App() {
         <main
           className={`main-content ${role === "reviewer" ? "review-page" : ""}`}
         >
+          {temporaryStorage && (
+            <div className="notice" role="status">
+              This free workspace uses temporary storage. Export experiments and
+              reviews before a restart or redeploy clears them.
+            </div>
+          )}
           {!ready ? (
             <div className="loading" role="status">
               Opening your workspace…
@@ -360,15 +374,20 @@ export default function App() {
                     <ClipboardCheck size={17} /> Evidence-backed
                   </span>
                   <span>
-                    <Database size={17} /> Saved locally
+                    <Database size={17} />{" "}
+                    {temporaryStorage
+                      ? "Temporary storage"
+                      : hosted
+                        ? "Workspace storage"
+                        : "Saved locally"}
                   </span>
                 </div>
                 <div className="welcome-footnote">
                   <Beaker size={19} />
                   <p>
-                    Start with ten original cases and authored sample responses,
-                    or create a bounded experiment using installed local Ollama
-                    models.
+                    {hosted
+                      ? "Compare authored responses on 50 original cases. Isolated task execution and local Ollama are available from the local workspace."
+                      : "Start with ten pilot cases, or create an experiment from 50 original cases with authored responses or local Ollama."}
                   </p>
                 </div>
               </div>
@@ -378,8 +397,9 @@ export default function App() {
                 </span>
                 <h2>Open your workspace</h2>
                 <p>
-                  Use the owner key printed by the local server, or a reviewer
-                  key shared by the owner.
+                  {hosted
+                    ? "Use the owner key from the Render environment or a reviewer key shared by the owner."
+                    : "Use the owner key printed by the local server, or a reviewer key shared by the owner."}
                 </p>
                 <form
                   onSubmit={(event) => {
@@ -394,7 +414,7 @@ export default function App() {
                       value={key}
                       onChange={(event) => setKey(event.target.value)}
                       autoComplete="off"
-                      placeholder="Paste your local access key"
+                      placeholder="Paste your access key"
                       required
                     />
                   </label>
@@ -404,9 +424,18 @@ export default function App() {
                   </button>
                 </form>
                 <div className="login-privacy">
-                  <LockKeyhole size={14} /> Your reviews stay in this local
-                  workspace.
+                  <LockKeyhole size={14} />{" "}
+                  {hosted
+                    ? "Access is limited to workspace members with a key."
+                    : "Your reviews stay in this local workspace."}
                 </div>
+                {hosted && (
+                  <p>
+                    <a href="https://evalforge-workbench.tigersheroff6.chatgpt.site/">
+                      Try the public demo without a key
+                    </a>
+                  </p>
+                )}
               </section>
             </div>
           ) : role === "owner" ? (
