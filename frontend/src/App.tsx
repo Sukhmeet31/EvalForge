@@ -310,14 +310,17 @@ export default function App() {
                   ? "Model runs"
                   : ownerView === "tasks"
                     ? "Task runs"
-                  : report
-                    ? "Report"
-                    : "Overview"}
+                    : report
+                      ? "Report"
+                      : "Overview"}
             </span>
           </div>
           <div className="topbar-right">
             <span className="local-pill">
-              <span /> Local only
+              <span />{" "}
+              {location.hostname.endsWith(".onrender.com")
+                ? "Hosted workspace"
+                : "Local workspace"}
             </span>
             {role && (
               <button className="text-button" onClick={() => void signOut()}>

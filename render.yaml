@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: evalforge-workbench
+    runtime: docker
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /api/health
+    disk:
+      name: evalforge-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: EVALFORGE_DATA_DIR
+        value: /var/data
+      - key: EVALFORGE_OWNER_KEY
+        generateValue: true

@@ -17,6 +17,10 @@ assignments = Table('review_assignments', metadata,
 versions = Table('versions', metadata,
     Column('id', String, primary_key=True), Column('kind', String, nullable=False),
     Column('hash', String, nullable=False), Column('data', JSON, nullable=False))
+review_revisions = Table('review_revisions', metadata,
+    Column('assignment_id', String, primary_key=True),
+    Column('revision', Integer, primary_key=True),
+    Column('data', JSON, nullable=False))
 trials = Table('trials', metadata,
     Column('id', String, primary_key=True), Column('experiment_id', String, nullable=False, index=True),
     Column('case_id', String, nullable=False), Column('config_id', String, nullable=False),

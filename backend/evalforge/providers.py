@@ -4,7 +4,6 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
-from importlib.resources import files
 
 
 @dataclass
@@ -107,7 +106,8 @@ def post_response(body, timeout):
 
 def execute(config, case, timeout_seconds):
     if config['provider'] == 'fixture':
-        cases = json.loads(files('evalforge').joinpath('data/cases.json').read_text(encoding='utf-8'))
+        from .fixtures import fixture_sets
+        cases = (item for dataset in fixture_sets() for item in dataset)
         original = next((c for c in cases if c['id'] == case['id'] and c['prompt'] == case['prompt'] and c['context'] == case['context']), None)
         if original is None:
             return failure('fixture_unavailable', 'This modified case has no authored fixture. Select a local model to evaluate it.')

@@ -47,6 +47,15 @@ export type Assignment = QueueItem & {
   draft: Partial<ReviewForm> | null;
   review: ReviewForm | null;
   submitted_at: string | null;
+  revision: number;
+  read_only: boolean;
+  unblinded: boolean;
+  revision_history: {
+    review: ReviewForm;
+    submitted_at: string;
+    correction_reason: string;
+    unblinded?: boolean;
+  }[];
   provenance: string;
 };
 export type Workspace = {
@@ -91,4 +100,26 @@ export type ReportData = {
   dataset_hash: string;
   rubric_hash: string;
   finalized_at: string;
+  grading: {
+    version: string;
+    graded: number;
+    ungraded: number;
+    overlap: number;
+    agreements: number;
+    disagreements: number;
+    items: {
+      id: string;
+      title: string;
+      category: string;
+      repetition: number;
+      human: Outcome | null;
+      automated: Outcome | null;
+      checks: Record<Side, boolean> | null;
+      expected: string | null;
+      agreement: boolean | null;
+      outputs: Record<Side, string> | null;
+      evidence: ReviewForm["evidence"];
+      rationale: string | null;
+    }[];
+  };
 };

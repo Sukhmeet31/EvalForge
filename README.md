@@ -2,7 +2,7 @@
 
 A local workbench for blind response comparison and evidence-backed evaluation.
 
-**Milestone 2:** a FastAPI + React workbench for immutable conversation experiments, bounded local Ollama runs, durable attempts, scoped blind reviews and portable evidence. The original ten-case sample pilot remains available. This is still development toward the complete v0.1 release.
+EvalForge includes the 50-case conversation dataset, ten isolated task packages, reproducible comparisons, blind review revisions, and automated grading for exact-output cases. The original ten-case sample pilot remains available.
 
 ![EvalForge workbench](docs/images/workbench.jpg)
 
@@ -138,7 +138,13 @@ Run `EVALFORGE_SANDBOX_TESTS=1 .venv/bin/python -m pytest tests/sandbox` after p
 
 The demo build uses the authored pilot cases and task catalog. Visitors can complete a practice review in memory. The static build has no owner API or task execution controls. Build it with `npx vite build --mode demo --outDir ../demo-dist`.
 
-The 50-case dataset, reviewer/grader analysis, and review revisions remain part of the v0.1 plan.
+## Release workbench
+
+Choose **EvalForge 50** under **Model runs** for the five-category release dataset. Both built-in response profiles are authored. Exact-output cases carry a versioned deterministic check. Finalized reports show agreement only where the grader and a reviewer both produced a usable judgment, with the scores and evidence shown together.
+
+Reviewers can revise a submitted comparison and record why it changed. Finalized scores use the latest blind revision once. Post-reveal corrections remain in the history and leave those scores unchanged. Portable conversation exports preserve revisions and grader records, and older archives can still be imported.
+
+The [Render Blueprint](render.yaml) is a paid hosting configuration for the authenticated React and FastAPI workbench. It provisions durable SQLite storage and runs the authored conversation fixture worker. The current Harbor runner requires a separate Linux Docker environment, and live model runs require Ollama. The Blueprint does not provision either runtime. Keep owner credentials in the service environment and open the generated HTTPS service URL.
 
 - [Approved design and analysis](docs/superpowers/specs/2026-11-11-evalforge-design.md)
 - [Milestone implementation plan](docs/superpowers/plans/2026-11-11-first-working-slice.md)

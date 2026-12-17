@@ -152,6 +152,9 @@ export const Review = forwardRef<
       : "",
   );
   const [busy, setBusy] = useState(false);
+  const [revising, setRevising] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState("");
+  const revisionRequest = useRef("");
   const [saved, setSaved] = useState("All changes saved");
   const [side, setSide] = useState<Side>("A");
   const [kind, setKind] = useState<"passage" | "omission">("passage");
@@ -164,14 +167,16 @@ export const Review = forwardRef<
   const current = useRef(form);
   const lastSaved = useRef(JSON.stringify(form));
   const saveChain = useRef<Promise<void>>(Promise.resolve());
-  const closed = item.status !== "pending" || item.experiment_status !== "open";
+  const closed =
+    !revising &&
+    (item.status !== "pending" || item.experiment_status !== "open");
   const closedRef = useRef(closed);
   current.current = form;
   closedRef.current = closed;
 
   const flush = useCallback(async () => {
     const execute = async () => {
-      if (closedRef.current) return;
+      if (closedRef.current || item.status !== "pending") return;
       const snapshot = current.current;
       const serialized = JSON.stringify(snapshot);
       if (serialized === lastSaved.current) return;
@@ -194,7 +199,7 @@ export const Review = forwardRef<
     };
     saveChain.current = saveChain.current.catch(() => {}).then(execute);
     return saveChain.current;
-  }, [item.id]);
+  }, [item.id, item.status]);
   useImperativeHandle(ref, () => ({ flush }), [flush]);
 
   useEffect(() => {
@@ -292,10 +297,26 @@ export const Review = forwardRef<
       setError("Explain your overall judgment.");
       return;
     }
+    if (revising && !correctionReason.trim()) {
+      setError("Explain why you are revising the review.");
+      return;
+    }
     setBusy(true);
     try {
       await flush();
-      await api(`/assignments/${item.id}/submit`, json("POST", form));
+      if (revising) {
+        await api(
+          `/assignments/${item.id}/revisions`,
+          json("POST", {
+            expected_revision: item.revision,
+            reason: correctionReason,
+            review: { ...form, request_id: revisionRequest.current },
+          }),
+        );
+        setRevising(false);
+      } else {
+        await api(`/assignments/${item.id}/submit`, json("POST", form));
+      }
       closedRef.current = true;
       await onSubmitted();
     } catch (err) {
@@ -317,11 +338,71 @@ export const Review = forwardRef<
         </div>
         <span className="badge neutral">Rubric v{item.rubric.version}</span>
       </div>
-      {item.status === "submitted" && (
+      {item.status === "submitted" && !revising && (
         <div className="success-message" role="status">
           <CheckCircle2 size={18} /> <span>Review submitted</span>
           <small>Saved {new Date(item.submitted_at!).toLocaleString()}</small>
         </div>
+      )}
+      {item.status === "submitted" &&
+        !item.read_only &&
+        !revising &&
+        item.revision < 10 && (
+          <button
+            className="button secondary"
+            onClick={() => {
+              revisionRequest.current = crypto.randomUUID();
+              setCorrectionReason("");
+              setRevising(true);
+            }}
+          >
+            Revise review
+          </button>
+        )}
+      {revising && (
+        <div className="notice">
+          {item.experiment_status === "finalized" &&
+            "This post-reveal correction is recorded separately from the blind result. "}
+          Revision edits are saved when submitted.{" "}
+          <button
+            className="text-button"
+            disabled={busy}
+            onClick={() => {
+              setForm(restoreForm(item.review).form);
+              setRevising(false);
+              setError("");
+            }}
+          >
+            Cancel revision
+          </button>
+        </div>
+      )}
+      {!!item.revision_history?.length && (
+        <details className="notice">
+          <summary>
+            Review history ({item.revision_history.length} prior)
+          </summary>
+          {item.revision_history.map((entry, index) => (
+            <div key={index}>
+              <strong>
+                Revision {index + 1} · {entry.review.outcome}
+                {entry.unblinded ? " · Post-reveal" : ""}
+              </strong>
+              <p>{new Date(entry.submitted_at).toLocaleString()}</p>
+              <p>{entry.review.rationale}</p>
+              <p>Reason for correction: {entry.correction_reason}</p>
+              <ul>
+                {entry.review.evidence.map((evidence, position) => (
+                  <li key={position}>
+                    {evidence.side}:{" "}
+                    {evidence.quote ? `“${evidence.quote}” ` : ""}
+                    {evidence.note}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </details>
       )}
       {item.status === "abandoned" && (
         <div className="notice">
@@ -595,26 +676,42 @@ export const Review = forwardRef<
       )}
       {!closed && (
         <div className="submission-bar">
+          {revising && (
+            <label>
+              Reason for revision{" "}
+              <input
+                maxLength={1000}
+                value={correctionReason}
+                onChange={(event) => setCorrectionReason(event.target.value)}
+              />
+            </label>
+          )}
           <span className="save-state" role="status">
             <Check size={15} />
-            {saved}
+            {revising ? "Revision in progress" : saved}
           </span>
           <div>
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() =>
-                void flush().catch((err) => setError(errorMessage(err)))
-              }
-            >
-              <Save size={15} /> Save draft
-            </button>
+            {!revising && (
+              <button
+                className="button secondary"
+                disabled={busy}
+                onClick={() =>
+                  void flush().catch((err) => setError(errorMessage(err)))
+                }
+              >
+                <Save size={15} /> Save draft
+              </button>
+            )}
             <button
               className="button primary"
               disabled={busy}
               onClick={() => void submit()}
             >
-              {busy ? "Submitting…" : "Submit review"}
+              {busy
+                ? "Submitting…"
+                : revising
+                  ? "Submit revision"
+                  : "Submit review"}
               <Check size={16} />
             </button>
           </div>

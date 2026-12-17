@@ -38,6 +38,30 @@ jobs:
       - name: Browser workflow tests
         run: npm run test:e2e
 
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify hosted image and access boundary
+        shell: bash
+        run: |
+          docker build -t evalforge-hosted:ci .
+          trap 'docker rm -f evalforge-hosted-ci >/dev/null 2>&1 || true; docker volume rm evalforge-hosted-ci-data >/dev/null 2>&1 || true' EXIT
+          docker run -d --name evalforge-hosted-ci -p 127.0.0.1:8011:8011 \
+            -v evalforge-hosted-ci-data:/var/data -e PORT=8011 -e EVALFORGE_DATA_DIR=/var/data \
+            -e RENDER_EXTERNAL_URL=https://evalforge.example.test \
+            -e EVALFORGE_OWNER_KEY=ci-fixture-key-for-ephemeral-container-only evalforge-hosted:ci
+          curl --fail --retry 15 --retry-connrefused --retry-delay 2 \
+            -H 'Host: evalforge.example.test' http://127.0.0.1:8011/api/health
+          curl --fail -H 'Host: evalforge.example.test' http://127.0.0.1:8011/ | grep -q 'Evaluation workbench'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evalforge.example.test' http://127.0.0.1:8011/api/catalog)" = 401
+          run_id="$(python3 scripts/hosted_smoke.py)"
+          docker restart evalforge-hosted-ci
+          curl --fail --retry 15 --retry-connrefused --retry-delay 2 \
+            -H 'Host: evalforge.example.test' http://127.0.0.1:8011/api/health
+          python3 scripts/hosted_smoke.py "$run_id"
+
   sandbox:
     runs-on: ubuntu-latest
     timeout-minutes: 30

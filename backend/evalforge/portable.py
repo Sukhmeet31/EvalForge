@@ -10,17 +10,18 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from .database import assignments, experiments, transaction, trials, versions
+from .database import assignments, experiments, review_revisions, transaction, trials, versions
+from .grading import SUPPORTED_VERSIONS, grade
 from .run_schemas import Configuration, Dataset, Limits, RubricVersion
 from .runs import get_data, get_experiment, trial_rows
 from .schemas import DraftData, Submission
 from .seed import digest, now
-from .service import rows
+from .service import grading_inputs, revision_history, rows
 
 SCHEMA = 'evalforge-conversations-2'
 EXPERIMENT_FIELDS = {'title', 'status', 'created_at', 'snapshot', 'snapshot_hash', 'dataset_version', 'dataset_hash',
     'rubric', 'rubric_hash', 'configurations', 'provenance', 'reviewer', 'cancel_requested', 'execution_started_at',
-    'pair_count', 'scheduled_pairs', 'missing_pairs', 'review_opened_at', 'finalized_at'}
+    'pair_count', 'scheduled_pairs', 'missing_pairs', 'review_opened_at', 'finalized_at', 'grades'}
 TRIAL_FIELDS = {'id', 'experiment_id', 'case_id', 'config_id', 'repetition', 'attempt', 'status', 'data'}
 ATTEMPT_FIELDS = {'created_at', 'previous_attempt_id', 'output', 'usage', 'cost_usd', 'possibly_incurred_usage',
     'started_at', 'timeout_seconds', 'finished_at', 'reported_model', 'error_category', 'error_message',
@@ -66,10 +67,15 @@ def export_bundle(engine, identifier):
         items = trial_rows(connection, identifier)
         if data['status'] not in {'open', 'finalized'} or any(t['status'] not in CLOSED_STATES for t in items):
             raise HTTPException(409, 'Close execution and open review before exporting a portable record.')
+        assignment_records = [dict(item) for item in rows(connection, identifier)]
+        for item in assignment_records:
+            history = revision_history(connection, item['id'])
+            if history:
+                item['revision_history'] = history
         payload = {'schema_version': SCHEMA, 'source_id': identifier,
                    'experiment': {k: v for k, v in data.items() if k in EXPERIMENT_FIELDS},
                    'trials': [{k: v for k, v in item.items() if k in TRIAL_FIELDS} for item in items],
-                   'assignments': [dict(item) for item in rows(connection, identifier)], 'artifact_manifest': []}
+                   'assignments': assignment_records, 'artifact_manifest': []}
         return {**payload, 'content_hash': digest(payload)}
 
 
@@ -81,7 +87,7 @@ def validate_bundle(body):
     identifier(body['source_id'])
     require(body['artifact_manifest'] == [], 'This conversation format has no external artifacts.')
     data = body['experiment']
-    keys(data, EXPERIMENT_FIELDS, EXPERIMENT_FIELDS - {'finalized_at'})
+    keys(data, EXPERIMENT_FIELDS, EXPERIMENT_FIELDS - {'finalized_at', 'grades'})
     require(data['status'] in {'open', 'finalized'}, 'Only sealed review records can be imported.')
     require(data['provenance'] in {'authored_fixtures', 'live_provider'}, 'Invalid source provenance.')
     require(isinstance(data['title'], str) and 0 < len(data['title']) <= 150, 'Invalid experiment title.')
@@ -98,8 +104,9 @@ def validate_bundle(body):
     for key in ('pair_count', 'scheduled_pairs', 'missing_pairs'):
         require(type(data[key]) is int and 0 <= data[key] <= 150, 'Invalid pair count.')
     snapshot = data['snapshot']
-    keys(snapshot, {'dataset', 'rubric', 'cases', 'configurations', 'repetitions', 'limits', 'environment'},
+    keys(snapshot, {'dataset', 'rubric', 'cases', 'configurations', 'repetitions', 'limits', 'environment', 'grader_version'},
          {'dataset', 'rubric', 'cases', 'configurations', 'repetitions', 'limits', 'environment'})
+    require(snapshot.get('grader_version', 'exact-output-v1') in SUPPORTED_VERSIONS, 'Unknown grader version.')
     require(digest(snapshot) == data['snapshot_hash'], 'Snapshot checksum does not match.')
     for kind, schema in [('dataset', Dataset), ('rubric', RubricVersion)]:
         version = snapshot[kind]
@@ -201,7 +208,7 @@ def validate_bundle(body):
     require(isinstance(body['assignments'], list) and len(body['assignments']) <= 150, 'Invalid comparison count.')
     assignment_ids, pair_slots, ordinals = set(), set(), set()
     for item in body['assignments']:
-        keys(item, ASSIGNMENT_FIELDS, ASSIGNMENT_FIELDS)
+        keys(item, ASSIGNMENT_FIELDS | {'revision_history'}, ASSIGNMENT_FIELDS)
         identifier(item['id'])
         require(item['id'] not in assignment_ids and item['experiment_id'] == body['source_id'], 'Duplicate or foreign assignment.')
         require(type(item['ordinal']) is int and item['ordinal'] > 0 and item['ordinal'] not in ordinals, 'Invalid comparison order.')
@@ -224,13 +231,39 @@ def validate_bundle(body):
         if item['status'] == 'submitted':
             timestamp(item['submitted_at'])
             require(item['draft'] is None and item['receipt'] is not None, 'Submitted review state is incomplete.')
-            review = Submission.model_validate(item['review'])
-            require(item['payload_hash'] == digest(review.model_dump()), 'Review checksum mismatch.')
-            for evidence in review.evidence:
-                if evidence.kind == 'passage':
-                    text = case['responses'][item['a_key'] if evidence.side == 'A' else item['b_key']]
-                    require(text[evidence.start:evidence.end] == evidence.quote and evidence.end <= len(text), 'Evidence span mismatch.')
+            history = item.get('revision_history', [])
+            require(isinstance(history, list) and len(history) <= 9, 'Invalid revision history.')
+            before_reveal = [record for record in history if not record.get('unblinded')]
+            after_reveal = [record for record in history if record.get('unblinded')]
+            require(history == [*before_reveal, *after_reveal] and (not after_reveal or data['status'] == 'finalized'),
+                    'Invalid revision visibility order.')
+            current = {key: item[key] for key in ('review', 'payload_hash', 'submitted_at')}
+            previous = None
+            for record in [*before_reveal, current, *after_reveal]:
+                fields = {'review', 'payload_hash', 'submitted_at'}
+                if record is not current:
+                    fields.add('correction_reason')
+                if record in after_reveal:
+                    require(record['unblinded'] is True, 'Invalid post-reveal revision.')
+                    fields.add('unblinded')
+                keys(record, fields, fields)
+                if record is not current:
+                    optional_text(record['correction_reason'], 1000)
+                    require(bool(record['correction_reason'] and record['correction_reason'].strip()), 'Invalid correction reason.')
+                timestamp(record['submitted_at'])
+                submitted = datetime.fromisoformat(record['submitted_at'])
+                require(previous is None or submitted >= previous, 'Out-of-order review revisions.')
+                if record in after_reveal:
+                    require(submitted >= datetime.fromisoformat(data['finalized_at']), 'Post-reveal revision predates finalization.')
+                previous = submitted
+                review = Submission.model_validate(record['review'])
+                require(record['payload_hash'] == digest(review.model_dump()), 'Review checksum mismatch.')
+                for evidence in review.evidence:
+                    if evidence.kind == 'passage':
+                        text = case['responses'][item['a_key'] if evidence.side == 'A' else item['b_key']]
+                        require(text[evidence.start:evidence.end] == evidence.quote and evidence.end <= len(text), 'Evidence span mismatch.')
         else:
+            require('revision_history' not in item, 'Unsubmitted assignment contains revisions.')
             require(item['review'] is None and item['submitted_at'] is None and item['payload_hash'] is None and item['receipt'] is None, 'Unsubmitted assignment contains submitted state.')
         if item['receipt'] is not None:
             keys(item['receipt'], {'id', 'status', 'submitted_at'}, {'id', 'status', 'submitted_at'})
@@ -239,6 +272,9 @@ def validate_bundle(body):
         if data['status'] == 'finalized':
             require(item['status'] != 'pending', 'Finalized records cannot contain pending reviews.')
     scheduled = len(case_map) * snapshot['repetitions']
+    if 'grades' in data:
+        require(data['status'] == 'finalized' and digest(data['grades']) == digest(grade(grading_inputs(body['assignments']))),
+                'Grader evidence does not match frozen case rules and outputs.')
     require(data.get('scheduled_pairs') == scheduled and data.get('pair_count') == len(body['assignments']) and data.get('missing_pairs') == scheduled - len(body['assignments']), 'Pair counts do not match records.')
 
 
@@ -259,6 +295,7 @@ def import_bundle(engine, body):
             if data['status'] == 'open':
                 data['status'] = 'finalized'
                 data['finalized_at'] = now()
+            data.setdefault('grades', grade(grading_inputs(body['assignments'])))
             data.update(imported=True, source_id=body['source_id'], import_hash=body['content_hash'], imported_at=now(),
                         reviewer_key=secrets.token_urlsafe(32), cancel_requested=True)
             for kind in ('dataset', 'rubric'):
@@ -278,6 +315,7 @@ def import_bundle(engine, body):
                 connection.execute(trials.insert().values(**item))
             for assignment in body['assignments']:
                 item = deepcopy(assignment)
+                history = item.pop('revision_history', [])
                 item['id'], item['experiment_id'] = 'restored-' + digest([identifier, item['id']])[:40], identifier
                 item['case_data']['trial_ids'] = [trial_ids[t] for t in item['case_data']['trial_ids']]
                 if item['receipt']:
@@ -285,4 +323,6 @@ def import_bundle(engine, body):
                 if item['status'] == 'pending':
                     item['status'] = 'abandoned'
                 connection.execute(assignments.insert().values(**item))
+                for revision, record in enumerate(history, start=1):
+                    connection.execute(review_revisions.insert().values(assignment_id=item['id'], revision=revision, data=record))
     return get_experiment(engine, identifier)

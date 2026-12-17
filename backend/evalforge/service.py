@@ -1,10 +1,13 @@
+import csv
+import io
 import json
 from collections import Counter
 
 from fastapi import HTTPException
 from sqlalchemy import select, update
 
-from .database import assignments, experiments, transaction
+from .database import assignments, experiments, review_revisions, transaction
+from .grading import compare, grade
 from .schemas import DIMENSIONS, Submission
 from .seed import digest, now
 
@@ -36,6 +39,12 @@ def responses(item):
     return {side: item['case_data']['responses'][item[f'{side.lower()}_key']] for side in ('A', 'B')}
 
 
+def revision_history(connection, assignment_id):
+    return list(connection.execute(select(review_revisions.c.data)
+        .where(review_revisions.c.assignment_id == assignment_id)
+        .order_by(review_revisions.c.revision)).scalars())
+
+
 def workspace(engine, experiment_id='pilot-01'):
     with engine.connect() as connection:
         data = experiment(connection, experiment_id)
@@ -61,14 +70,26 @@ def list_assignments(engine, experiment_id='pilot-01'):
 
 def blind_assignment(engine, assignment_id, experiment_id='pilot-01'):
     with engine.connect() as connection:
+        connection.exec_driver_sql('BEGIN')
         data, item = experiment(connection, experiment_id), row(connection, assignment_id, experiment_id)
         case = item['case_data']
+        history = revision_history(connection, assignment_id)
+        latest = history[-1] if history and history[-1].get('unblinded') else item
+        display_history = history
+        if latest is not item:
+            blind_history = [record for record in history if not record.get('unblinded')]
+            after_reveal = [record for record in history if record.get('unblinded')]
+            finalized_review = {key: item[key] for key in ('review', 'submitted_at')}
+            finalized_review['correction_reason'] = after_reveal[0]['correction_reason']
+            display_history = [*blind_history, finalized_review, *after_reveal[:-1]]
         return {
             'id': item['id'], 'ordinal': item['ordinal'], 'title': case['title'],
             'category': case['category'], 'prompt': case['prompt'], 'context': case['context'],
             'responses': responses(item), 'rubric': data['rubric'], 'status': item['status'],
-            'experiment_status': data['status'], 'draft': item['draft'], 'review': item['review'],
-            'submitted_at': item['submitted_at'], 'provenance': data['provenance'],
+            'experiment_status': data['status'], 'draft': item['draft'], 'review': latest['review'],
+            'submitted_at': latest['submitted_at'], 'provenance': data['provenance'],
+            'read_only': data.get('imported', False), 'unblinded': latest is not item,
+            'revision_history': display_history, 'revision': len(history) + 1 if item['status'] == 'submitted' else 0,
         }
 
 
@@ -84,17 +105,33 @@ def save_draft(engine, assignment_id, data, experiment_id='pilot-01'):
     return {'saved': True}
 
 
-def submit_review(engine, assignment_id, submission: Submission, experiment_id='pilot-01'):
+def submit_review(engine, assignment_id, submission: Submission, experiment_id='pilot-01', *, expected_revision=None, correction_reason=None):
     payload = submission.model_dump()
     fingerprint = digest(payload)
     with transaction(engine) as connection:
         item = row(connection, assignment_id, experiment_id)
-        if item['status'] == 'submitted':
+        data = experiment(connection, experiment_id)
+        revising = expected_revision is not None
+        unblinded = revising and data['status'] == 'finalized'
+        if revising:
+            if data.get('imported') or data['status'] not in {'open', 'finalized'}:
+                raise HTTPException(409, 'This review is read-only.')
+            if item['status'] != 'submitted':
+                raise HTTPException(409, 'Submit this comparison before revising it.')
+            history = revision_history(connection, assignment_id)
+            revision = len(history) + 1
+            latest = history[-1] if unblinded and history and history[-1].get('unblinded') else item
+            if expected_revision == revision - 1 and latest['payload_hash'] == fingerprint and history[-1]['correction_reason'] == correction_reason:
+                return {'id': assignment_id, 'status': 'submitted', 'submitted_at': latest['submitted_at']}
+            if expected_revision != revision or revision >= 10:
+                raise HTTPException(409, 'Review changed or reached the revision limit. Reload the comparison.')
+        elif item['status'] == 'submitted':
             if item['payload_hash'] == fingerprint:
                 return item['receipt']
-            raise HTTPException(409, 'This review was already submitted. Revisions are not available in this milestone.')
-        require_open(connection, experiment_id)
-        if item['status'] != 'pending':
+            raise HTTPException(409, 'This review was already submitted. Use the revision action.')
+        if not unblinded:
+            require_open(connection, experiment_id)
+        if not revising and item['status'] != 'pending':
             raise HTTPException(409, 'This comparison is closed.')
         text = responses(item)
         for evidence in submission.evidence:
@@ -104,6 +141,15 @@ def submit_review(engine, assignment_id, submission: Submission, experiment_id='
                     raise HTTPException(422, 'The evidence quote must exactly match the selected response span.')
         timestamp = now()
         receipt = {'id': assignment_id, 'status': 'submitted', 'submitted_at': timestamp}
+        if unblinded:
+            record = {'review': payload, 'payload_hash': fingerprint, 'submitted_at': timestamp,
+                      'correction_reason': correction_reason, 'unblinded': True}
+            connection.execute(review_revisions.insert().values(assignment_id=assignment_id, revision=revision, data=record))
+            return receipt
+        if revising:
+            record = {key: item[key] for key in ('review', 'payload_hash', 'submitted_at')}
+            record['correction_reason'] = correction_reason
+            connection.execute(review_revisions.insert().values(assignment_id=assignment_id, revision=revision, data=record))
         connection.execute(update(assignments).where(assignments.c.id == assignment_id).values(
             status='submitted', review=payload, draft=None, submitted_at=timestamp,
             payload_hash=fingerprint, receipt=receipt))
@@ -116,12 +162,13 @@ def finalize(engine, abandon_pending, experiment_id='pilot-01'):
         if data['status'] == 'finalized':
             return {'status': 'finalized'}
         require_open(connection, experiment_id)
-        pending = [item for item in rows(connection, experiment_id) if item['status'] == 'pending']
+        items = rows(connection, experiment_id)
+        pending = [item for item in items if item['status'] == 'pending']
         if pending and not abandon_pending:
             raise HTTPException(409, f'{len(pending)} comparisons are still pending. Submit them or explicitly abandon them.')
         connection.execute(update(assignments).where(assignments.c.experiment_id == experiment_id, assignments.c.status == 'pending').values(status='abandoned'))
         connection.execute(update(experiments).where(experiments.c.id == experiment_id).values(
-            data={**data, 'status': 'finalized', 'finalized_at': now()}))
+            data={**data, 'status': 'finalized', 'finalized_at': now(), 'grades': grade(grading_inputs(items))}))
     return {'status': 'finalized'}
 
 
@@ -131,6 +178,17 @@ def finalized_snapshot(engine, experiment_id='pilot-01'):
         if data['status'] != 'finalized':
             raise HTTPException(409, 'Finalize the experiment before revealing identities or exporting reviews.')
         return data, [dict(item) for item in rows(connection, experiment_id)]
+
+
+def grading_inputs(items):
+    return [
+        {'id': str(item['ordinal']), 'title': item['case_data']['title'], 'case_data': item['case_data'],
+         'category': item['case_data']['category'], 'repetition': item['case_data'].get('repetition', 1),
+         'outputs': responses(item), 'human': item['review']['outcome'] if item['review'] else None,
+         'evidence': item['review']['evidence'] if item['review'] else [],
+         'rationale': item['review']['rationale'] if item['review'] else None}
+        for item in items
+    ]
 
 
 def report(engine, experiment_id='pilot-01'):
@@ -162,13 +220,34 @@ def report(engine, experiment_id='pilot-01'):
         'finalized_at': data['finalized_at'],
         'experiment_id': experiment_id, 'missing_pairs': data.get('missing_pairs', 0),
         'scheduled_pairs': data.get('scheduled_pairs', len(items)), 'imported': data.get('imported', False),
+        'grading': compare(grading_inputs(items), data.get('snapshot', {}).get('grader_version', 'exact-output-v1'), data.get('grades')),
     }
 
 
 def export_records(engine):
     data, items = finalized_snapshot(engine)
+    with engine.connect() as connection:
+        for item in items:
+            item['revision_history'] = revision_history(connection, item['id'])
     safe_data = {key: value for key, value in data.items() if key != 'reviewer_key'}
     return {'schema_version': 'pilot-export-1', 'provenance': 'authored_fixtures',
             'experiment': safe_data, 'assignments': items, 'exported_at': now(),
             'limitations': ['Milestone 1 export; portable import is planned for a later milestone.',
                             'Authored sample responses; no live model measurements.']}
+
+
+def export_grading_csv(engine, experiment_id):
+    data = report(engine, experiment_id)['grading']
+    stream = io.StringIO(newline='')
+    writer = csv.writer(stream, quoting=csv.QUOTE_ALL)
+    fields = ('id', 'title', 'category', 'repetition', 'human', 'automated', 'agreement', 'expected', 'rationale')
+    writer.writerow([*fields, 'grader_version'])
+
+    def cell(value):
+        if isinstance(value, str) and (value.lstrip().startswith(('=', '+', '-', '@')) or value.startswith(('\t', '\r', '\n'))):
+            return "'" + value
+        return value
+
+    for item in data['items']:
+        writer.writerow([cell(item[key]) for key in fields] + [data['version']])
+    return stream.getvalue()

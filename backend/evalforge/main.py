@@ -1,21 +1,59 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import Field, StringConstraints
+from typing import Annotated
 
 from . import agent_portable, agent_runner, agent_runs, catalog, portable, providers, runs, service, tasks
 from .agent_schemas import AgentRunCreate
 from .database import open_database
-from .schemas import Draft, Finalize, Login, Submission
+from .schemas import Draft, Finalize, Login, StrictModel, Submission
 from .security import Sessions
 from .seed import seed_database
 from .run_schemas import CatalogCreate, ExperimentCreate
 
 
-def create_app(database_url: str, owner_key: str) -> FastAPI:
+class RevisionRequest(StrictModel):
+    expected_revision: int = Field(strict=True, ge=1, le=10)
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    review: Submission
+
+
+class RequestSizeLimit:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['method'] not in {'POST', 'PUT', 'PATCH', 'DELETE'}:
+            await self.app(scope, receive, send)
+            return
+        path = scope['path']
+        maximum = 32 * 1024 * 1024 if path in {'/api/import', '/api/agent-import'} else 1024 * 1024 if path == '/api/catalog' else 65536
+        received = 0
+
+        async def bounded_receive():
+            nonlocal received
+            message = await receive()
+            received += len(message.get('body', b''))
+            if received > maximum:
+                raise HTTPException(413, 'Request body is too large.')
+            return message
+
+        await self.app(scope, bounded_receive, send)
+
+
+def create_app(database_url: str, owner_key: str, *, public_origin: str | None = None) -> FastAPI:
+    hosts = ['localhost', '127.0.0.1', 'testserver']
+    if public_origin:
+        endpoint = urlsplit(public_origin)
+        if endpoint.scheme != 'https' or not endpoint.hostname or endpoint.username or public_origin != f'https://{endpoint.hostname}':
+            raise ValueError('Hosted origin must be an HTTPS origin without a path, port, or credentials.')
+        hosts = [endpoint.hostname]
     engine = open_database(database_url)
     seed_database(engine)
     catalog.seed_catalog(engine)
@@ -27,18 +65,16 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title='EvalForge', lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', '127.0.0.1', 'testserver'])
+    app.add_middleware(RequestSizeLimit)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     owner, reviewer = Depends(sessions.require('owner')), Depends(sessions.require('reviewer'))
 
     @app.middleware('http')
     async def protect_requests(request: Request, call_next):
         if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
             origin = request.headers.get('origin')
-            if origin and origin != f'{request.url.scheme}://{request.url.netloc}':
+            if origin and origin != (public_origin or f'{request.url.scheme}://{request.url.netloc}'):
                 return JSONResponse({'detail': 'Request origin is not allowed.'}, status_code=403)
-            limit = 32 * 1024 * 1024 if request.url.path in {'/api/import', '/api/agent-import'} else 1024 * 1024 if request.url.path == '/api/catalog' else 65536
-            if len(await request.body()) > limit:
-                return JSONResponse({'detail': 'Request body is too large.'}, status_code=413)
         response = await call_next(request)
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'no-referrer'
@@ -49,7 +85,10 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
 
     @app.get('/api/health')
     def health():
-        return {'status': 'ok', 'milestone': 3}
+        worker_process = getattr(app.state, 'fixture_worker', None)
+        if worker_process is not None and worker_process.poll() is not None:
+            raise HTTPException(503, 'The fixture worker stopped.')
+        return {'status': 'ok', 'milestone': 4}
 
     @app.get('/api/tasks', dependencies=[owner])
     def task_catalog():
@@ -142,7 +181,7 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
         token, role = sessions.login(body.key)
         sessions.active.pop(previous, None)
         response.set_cookie('evalforge_session', token, httponly=True, samesite='strict',
-                            secure=request.url.scheme == 'https', max_age=8 * 60 * 60)
+                            secure=bool(public_origin) or request.url.scheme == 'https', max_age=8 * 60 * 60)
         return {'role': role}
 
     @app.get('/api/session')
@@ -175,6 +214,11 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
     def submit(assignment_id: str, body: Submission, request: Request):
         return service.submit_review(engine, assignment_id, body, sessions.experiment_id(request))
 
+    @app.post('/api/assignments/{assignment_id}/revisions', dependencies=[reviewer])
+    def revise(assignment_id: str, body: RevisionRequest, request: Request):
+        return service.submit_review(engine, assignment_id, body.review, sessions.experiment_id(request),
+                                     expected_revision=body.expected_revision, correction_reason=body.reason)
+
     @app.post('/api/finalize', dependencies=[owner])
     def finalize(body: Finalize, experiment_id: str = 'pilot-01'):
         return service.finalize(engine, body.abandon_pending, experiment_id)
@@ -182,6 +226,11 @@ def create_app(database_url: str, owner_key: str) -> FastAPI:
     @app.get('/api/report', dependencies=[owner])
     def report(experiment_id: str = 'pilot-01'):
         return service.report(engine, experiment_id)
+
+    @app.get('/api/report.csv', dependencies=[owner])
+    def report_csv(experiment_id: str = 'pilot-01'):
+        return Response(service.export_grading_csv(engine, experiment_id), media_type='text/csv',
+                        headers={'Content-Disposition': 'attachment; filename="evalforge-grading.csv"'})
 
     @app.get('/api/export', dependencies=[owner])
     def export(experiment_id: str = 'pilot-01'):

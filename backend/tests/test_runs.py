@@ -61,7 +61,7 @@ def create(client, **kwargs):
 def test_catalog_is_immutable_and_contains_inputs_without_fixture_answers(run_owner):
     response = run_owner.get('/api/catalog')
     assert response.status_code == 200
-    dataset = next(x for x in response.json()['items'] if x['kind'] == 'dataset')
+    dataset = next(x for x in response.json()['items'] if x['kind'] == 'dataset' and x['data']['name'] == 'Everyday reasoning')
     assert len(dataset['data']['cases']) == 10
     assert 'responses' not in dataset['data']['cases'][0]
     changed = deepcopy(dataset['data'])

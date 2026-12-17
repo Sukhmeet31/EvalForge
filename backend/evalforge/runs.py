@@ -1,4 +1,6 @@
+import os
 import platform
+import re
 import secrets
 import subprocess
 import time
@@ -10,6 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 
 from .catalog import get_version
+from .grading import VERSION as GRADER_VERSION
 from .database import assignments, experiments, transaction, trials
 from .run_schemas import ExperimentCreate
 from .seed import digest, now
@@ -18,11 +21,13 @@ ADAPTER_VERSION = 'conversation-2.0'
 
 
 def environment():
-    try:
-        revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=Path(__file__).resolve().parents[2],
-                                  capture_output=True, text=True, timeout=3, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        revision = None
+    revision = os.environ.get('RENDER_GIT_COMMIT', '')
+    if not re.fullmatch(r'[a-f0-9]{40}', revision):
+        try:
+            revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=Path(__file__).resolve().parents[2],
+                                      capture_output=True, text=True, timeout=3, check=True).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            revision = None
     return {'python': platform.python_version(), 'platform': platform.system(), 'application_revision': revision,
             'adapter_version': ADAPTER_VERSION}
 
@@ -78,7 +83,8 @@ def create_experiment(engine, body: ExperimentCreate):
                 value = {**config.model_dump(), 'adapter_version': ADAPTER_VERSION, 'prompt_hash': digest(config.instructions)}
                 configs.append({**value, 'hash': digest(value), 'source': 'Authored fixture execution' if config.provider == 'fixture' else 'Local Ollama API'})
             snapshot = {'dataset': dataset, 'rubric': rubric, 'cases': cases, 'configurations': configs,
-                        'repetitions': body.repetitions, 'limits': body.limits.model_dump(), 'environment': runtime}
+                        'repetitions': body.repetitions, 'limits': body.limits.model_dump(), 'environment': runtime,
+                        'grader_version': GRADER_VERSION}
             data = {'title': body.title, 'status': 'preparing', 'created_at': now(), 'snapshot': snapshot,
                     'snapshot_hash': digest(snapshot), 'request_id': body.request_id, 'request_hash': payload_hash,
                     'dataset_version': dataset['data']['version'], 'dataset_hash': dataset['hash'],

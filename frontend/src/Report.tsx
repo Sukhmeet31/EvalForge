@@ -1,7 +1,19 @@
 import { ArrowDownToLine, CheckCircle2, Info } from "lucide-react";
 import { dimensions, type ReportData } from "./types";
+import { useState } from "react";
 
 export function Report({ data }: { data: ReportData }) {
+  const [category, setCategory] = useState("");
+  const [onlyDisagreements, setOnlyDisagreements] = useState(false);
+  const categories = [
+    ...new Set(data.grading.items.map((item) => item.category)),
+  ].sort();
+  const visibleGrades = data.grading.items.filter(
+    (item) =>
+      (item.human || item.automated) &&
+      (!category || item.category === category) &&
+      (!onlyDisagreements || item.agreement === false),
+  );
   return (
     <>
       <div className="page-heading">
@@ -37,6 +49,82 @@ export function Report({ data }: { data: ReportData }) {
           </p>
         </div>
       </div>
+      <section className="panel">
+        <h2>Reviewer and automated grading</h2>
+        <p>
+          <strong>
+            {data.grading.agreements} agreements and{" "}
+            {data.grading.disagreements} disagreements
+          </strong>{" "}
+          across {data.grading.overlap} comparisons with both judgments.
+        </p>
+        <p className="footnote">
+          {data.grading.graded} graded · {data.grading.ungraded} without an
+          exact-output rule · {data.grading.version}. The grader checks the
+          specified output. Human reviews cover the full rubric.
+        </p>
+        <div className="run-actions">
+          <label>
+            Category{" "}
+            <select
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+            >
+              <option value="">All categories</option>
+              {categories.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={onlyDisagreements}
+              onChange={(event) => setOnlyDisagreements(event.target.checked)}
+            />{" "}
+            Disagreements only
+          </label>
+          <a
+            className="button secondary"
+            href={`/api/report.csv?experiment_id=${encodeURIComponent(data.experiment_id)}`}
+            download
+          >
+            Export grading CSV
+          </a>
+        </div>
+        {!visibleGrades.length && <p>No judgments match these filters.</p>}
+        {visibleGrades.map((item) => (
+          <details key={item.id} className="notice">
+            <summary>
+              {item.title} · Repetition {item.repetition} · Reviewer{" "}
+              {item.human ?? "unavailable"} · Grader{" "}
+              {item.automated ?? "unavailable"}
+            </summary>
+            {item.rationale && <p>Reviewer rationale: {item.rationale}</p>}
+            {item.expected !== null && (
+              <div>
+                <p>
+                  Expected output: <code>{item.expected}</code>
+                </p>
+                <p>
+                  A {item.checks?.A ? "passed" : "failed"} · B{" "}
+                  {item.checks?.B ? "passed" : "failed"}
+                </p>
+                <p>A: {item.outputs?.A}</p>
+                <p>B: {item.outputs?.B}</p>
+              </div>
+            )}
+            <ul>
+              {item.evidence.map((entry, index) => (
+                <li key={index}>
+                  {entry.side}: {entry.quote ? `“${entry.quote}” ` : ""}
+                  {entry.note}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ))}
+      </section>
       <div className="stat-grid">
         <div className="stat">
           <span>Submitted reviews</span>
@@ -130,7 +218,7 @@ export function Report({ data }: { data: ReportData }) {
               Attempt latency and token usage are shown in model runs when
               available; cost remains unknown.
             </li>
-            <li>Agent task success — execution worker planned</li>
+            <li>Agent task outcomes are available in Task runs.</li>
             <li>Statistical significance — no inferential claims</li>
           </ul>
         </section>

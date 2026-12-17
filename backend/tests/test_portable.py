@@ -9,12 +9,24 @@ from evalforge.main import create_app
 from evalforge.seed import digest
 from evalforge.worker import work_once
 from test_experiment_reviews import completed, open_review
-from test_runs import run_owner
+from test_runs import creation, run_owner
 from test_workflow import OWNER_KEY, form, login
 
 
-def exported(client):
-    experiment = completed(client)
+def exported(client, revise=False):
+    if revise:
+        dataset = next(entry for entry in client.get('/api/catalog').json()['items']
+                       if entry['kind'] == 'dataset' and entry['data']['name'] == 'EvalForge 50')
+        request = {**creation(client), 'dataset_id': dataset['id'], 'case_ids': ['case-011']}
+        response = client.post('/api/experiments', json=request)
+        assert response.status_code == 200, response.text
+        experiment = response.json()
+        engine = open_database(client.database_url)
+        while work_once(engine):
+            pass
+        engine.dispose()
+    else:
+        experiment = completed(client)
     identifier = experiment['id']
     open_review(client, identifier)
     with TestClient(create_app(client.database_url, OWNER_KEY)) as reviewer:
@@ -23,14 +35,24 @@ def exported(client):
         assignment = reviewer.get('/api/assignments').json()['items'][0]
         item = reviewer.get(f"/api/assignments/{assignment['id']}").json()
         reviewer.post(f"/api/assignments/{item['id']}/submit", json=form(item))
+        if revise:
+            response = reviewer.post(f"/api/assignments/{item['id']}/revisions", json={
+                'expected_revision': 1, 'reason': 'Corrected the preference.', 'review': form(item, 'A', 'request-two')})
+            assert response.status_code == 200, response.text
     client.post(f'/api/finalize?experiment_id={identifier}', json={'abandon_pending': True})
+    if revise:
+        with TestClient(create_app(client.database_url, OWNER_KEY)) as reviewer:
+            login(reviewer, key)
+            correction = reviewer.post(f"/api/assignments/{item['id']}/revisions", json={
+                'expected_revision': 2, 'reason': 'Recorded an unblinded correction.', 'review': form(item, 'B', 'request-three')})
+            assert correction.status_code == 200, correction.text
     response = client.get(f'/api/export?experiment_id={identifier}')
     assert response.status_code == 200, response.text
     return response.json()
 
 
 def test_portable_round_trip_preserves_evidence_and_never_executes(run_owner, tmp_path):
-    bundle = exported(run_owner)
+    bundle = exported(run_owner, revise=True)
     assert bundle['schema_version'] == 'evalforge-conversations-2'
     assert 'reviewer_key' not in json.dumps(bundle)
     assert 'owner_key' not in json.dumps(bundle)
@@ -45,6 +67,17 @@ def test_portable_round_trip_preserves_evidence_and_never_executes(run_owner, tm
         assert imported['source_id'] == bundle['source_id']
         assert imported['snapshot'] == bundle['experiment']['snapshot']
         assert target.get(f"/api/report?experiment_id={imported['id']}").json()['submitted'] == 1
+        restored = target.get(f"/api/experiments/{imported['id']}/export").json()
+        assert restored['experiment']['grades'] == bundle['experiment']['grades']
+        report = target.get(f"/api/report?experiment_id={imported['id']}").json()
+        assert report['grading']['overlap'] == 1
+        assert report['grading']['items'][0]['expected'] == 'Q7-08'
+        current = next(a for a in restored['assignments'] if a['status'] == 'submitted')
+        assert current['review']['outcome'] == 'A'
+        assert current['revision_history'][0]['review']['outcome'] == 'tie'
+        assert current['revision_history'][0]['correction_reason'] == 'Corrected the preference.'
+        assert current['revision_history'][1]['unblinded'] is True
+        assert current['revision_history'][1]['review']['outcome'] == 'B'
         assert target.post('/api/import', json=bundle).json()['id'] == imported['id']
         engine = open_database(target_url)
         assert work_once(engine, allow_live=False) is False

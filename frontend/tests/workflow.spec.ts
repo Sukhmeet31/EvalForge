@@ -164,6 +164,20 @@ test.describe.serial("first working slice", () => {
     await expect(
       page.getByText("Review submitted", { exact: true }),
     ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Revise review", exact: true })
+      .click();
+    await page
+      .getByLabel("Overall rationale")
+      .fill("Updated after checking the evidence again.");
+    await page
+      .getByLabel("Reason for revision")
+      .fill("Corrected the original explanation.");
+    await page
+      .getByRole("button", { name: "Submit revision", exact: true })
+      .click();
+    await page.getByText("Review history (1 prior)").click();
+    await expect(page.getByText("Revision 1 · tie")).toBeVisible();
   });
 
   test("reviewers see anonymous outputs and cannot retrieve owner records", async ({

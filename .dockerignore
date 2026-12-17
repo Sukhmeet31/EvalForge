@@ -1,0 +1,10 @@
+.git
+.data
+.superpowers
+.venv
+node_modules
+frontend/dist
+**/__pycache__
+.env*
+test-results
+playwright-report

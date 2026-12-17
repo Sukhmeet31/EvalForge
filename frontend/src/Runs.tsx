@@ -85,6 +85,10 @@ export function Runs({ onReview, onWorkspace }: Props) {
     setDatasetId(
       (current) =>
         current ||
+        versions.items.find(
+          (entry) =>
+            entry.kind === "dataset" && entry.data.name === "EvalForge 50",
+        )?.id ||
         versions.items.find((entry) => entry.kind === "dataset")?.id ||
         "",
     );

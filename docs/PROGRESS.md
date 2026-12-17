@@ -2,7 +2,7 @@
 
 ## Current stage
 
-Milestone 3 adds isolated terminal and browser runs. The public fixture demo was published on 28 November 2026 and verified from a fresh browser session on desktop and mobile. The complete v0.1 release is still in development. [Open the demo](https://evalforge-workbench.tigersheroff6.chatgpt.site/)
+The v0.1 workbench branch includes the 50-case dataset, deterministic grade comparisons, review revisions, and an authenticated Render Blueprint. The earlier public fixture demo remains live. [Open the demo](https://evalforge-workbench.tigersheroff6.chatgpt.site/)
 
 ## Confirmed decisions
 
@@ -72,5 +72,4 @@ The independent reviewer reported three Important findings and no Critical or Mi
 ## Next
 
 1. Validate a real installed local Ollama model when available; do not mistake offline fixture verification for a live study.
-2. Complete the 50-case dataset, reviewer/grader analysis, and review revisions.
-3. Validate and tag the full v0.1 release.
+2. Confirm hosting costs and provision a Docker-capable execution environment before publishing a full hosted workspace.

@@ -1,6 +1,3 @@
-import json
-from importlib.resources import files
-
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -8,6 +5,7 @@ from sqlalchemy import select
 from .database import transaction, versions
 from .run_schemas import CatalogCreate, Dataset, RubricVersion
 from .seed import RUBRIC, digest
+from .fixtures import fixture_sets
 
 
 def publish(engine, body: CatalogCreate):
@@ -24,9 +22,9 @@ def publish(engine, body: CatalogCreate):
 
 
 def seed_catalog(engine):
-    cases = json.loads(files('evalforge').joinpath('data/cases.json').read_text(encoding='utf-8'))
-    inputs = [{**{k: v for k, v in case.items() if k != 'responses'}, 'provenance': 'original_evalforge_case'} for case in cases]
-    publish(engine, CatalogCreate(kind='dataset', data={'name': 'Everyday reasoning', 'version': '1.0', 'cases': inputs}))
+    for cases, name, version in zip(fixture_sets(), ('Everyday reasoning', 'EvalForge 50'), ('1.0', '1.1'), strict=True):
+        inputs = [{**{k: v for k, v in case.items() if k != 'responses'}, 'provenance': 'original_evalforge_case'} for case in cases]
+        publish(engine, CatalogCreate(kind='dataset', data={'name': name, 'version': version, 'cases': inputs}))
     publish(engine, CatalogCreate(kind='rubric', data=RUBRIC))
 
 
