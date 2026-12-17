@@ -136,7 +136,7 @@ Run `EVALFORGE_SANDBOX_TESTS=1 .venv/bin/python -m pytest tests/sandbox` after p
 
 [Open the live EvalForge demo](https://evalforge-workbench.tigersheroff6.chatgpt.site/)
 
-The demo build uses the authored pilot cases and task catalog. Visitors can complete a practice review in memory. The static build has no owner API or task execution controls. Build it with `npx vite build --mode demo --outDir ../demo-dist`.
+The demo build uses all 50 authored release cases and the ten-task catalog. Visitors can submit and revise practice reviews, inspect earlier revisions, and compare their latest preference with the exact-output grader where a rule applies. Practice records stay in the current browser tab until reload. The static build has no owner API or task execution controls. Build it with `npx vite build --mode demo --outDir ../demo-dist`.
 
 ## Release workbench
 
